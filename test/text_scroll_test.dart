@@ -1181,6 +1181,19 @@ void main() {
     });
   });
 
+  for (final mode in TextScrollMode.values) {
+    testWidgets('${mode.name}: rests when less than a pixel is hidden', (
+      tester,
+    ) async {
+      await mount(tester, scroll(mode: mode), width: 199.8);
+      expect(await sample(tester, second), everyElement(0));
+      expect(shown(tester), text);
+
+      await mount(tester, scroll(mode: mode), width: 150);
+      expect(maxOf(await sample(tester, second)), greaterThan(45));
+    });
+  }
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

@@ -387,7 +387,7 @@ class _TextScrollState extends State<TextScroll> {
   LinearGradient get _fade {
     final bool visible =
         widget.fadeBorderVisibility == FadeBorderVisibility.always ||
-        _hasDimensions && _position.maxScrollExtent > 0;
+        _hasDimensions && _overflows(_position);
     final bool left = visible && widget.fadeBorderSide != FadeBorderSide.right;
     final bool right = visible && widget.fadeBorderSide != FadeBorderSide.left;
     final double width = left && right
@@ -416,7 +416,7 @@ class _TextScrollState extends State<TextScroll> {
     final int generation = _generation;
     while (_hasRoundsLeft &&
         widget.velocity.pixelsPerSecond.dx > 0 &&
-        _position.maxScrollExtent > 0) {
+        _overflows(_position)) {
       final bool completed = widget.mode == TextScrollMode.bouncing
           ? await _animateBouncing(generation)
           : await _animateEndless(generation);
@@ -504,16 +504,20 @@ class _TextScrollState extends State<TextScroll> {
       return false;
     }
 
-    final bool overflowed = before.maxScrollExtent > 0;
-    if (overflowed
+    if (_overflows(before)
         ? _differ(_contentWidth(before), _contentWidth(now)) ||
               _originalTextFits(now)
-        : now.maxScrollExtent > 0) {
+        : _overflows(now)) {
       setState(_restart);
       _scrollController.jumpTo(now.minScrollExtent);
     }
     return false;
   }
+
+  /// [ScrollPosition.animateTo] jumps over less than a physical pixel without a
+  /// frame, so rounds that short would never end.
+  bool _overflows(ScrollMetrics metrics) =>
+      metrics.maxScrollExtent > 1 / metrics.devicePixelRatio;
 
   bool _originalTextFits(ScrollMetrics metrics) =>
       _endlessText != null && metrics.viewportDimension >= _originalTextWidth!;
