@@ -3,6 +3,7 @@ import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 /// TextScroll widget automatically scrolls provided [text] according
 /// to custom settings, in order to achieve 'marquee' text effect.
@@ -276,10 +277,10 @@ class TextScroll extends StatefulWidget {
 
 class _TextScrollState extends State<TextScroll> {
   final _scrollController = ScrollController();
+  final _boxMinWidth = ValueNotifier<double>(0);
   final Set<Timer> _waits = {};
   String? _endlessText;
   double? _originalTextWidth;
-  double? _textMinWidth;
   Timer? _timer;
   bool _running = false;
   int _counter = 0;
@@ -315,6 +316,7 @@ class _TextScrollState extends State<TextScroll> {
       wait.cancel();
     }
     _scrollController.dispose();
+    _boxMinWidth.dispose();
     super.dispose();
   }
 
@@ -335,14 +337,14 @@ class _TextScrollState extends State<TextScroll> {
 
     Widget baseWidget = Directionality(
       textDirection: widget.textDirection,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: _onMetricsChanged,
+      child: _MinWidthSource(
+        minWidth: _boxMinWidth,
         child: SingleChildScrollView(
           controller: _scrollController,
           physics: NeverScrollableScrollPhysics(),
           scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: _textMinWidth ?? 0),
+          child: _MinWidthBox(
+            minWidth: _boxMinWidth,
             child: widget.selectable
                 ? SelectableText(
                     _endlessText ?? widget.text,
@@ -544,13 +546,6 @@ class _TextScrollState extends State<TextScroll> {
     return Duration(milliseconds: max(1, (extent * 1000 / velocity).round()));
   }
 
-  bool _onMetricsChanged(ScrollMetricsNotification notification) {
-    if (notification.depth == 0 && _textMinWidth == null) {
-      setState(() => _textMinWidth = notification.metrics.viewportDimension);
-    }
-    return false;
-  }
-
   void _restart() {
     final int generation = ++_generation;
     _counter = 0;
@@ -573,6 +568,70 @@ class _TextScrollState extends State<TextScroll> {
 
   bool get _hasDimensions =>
       _scrollController.hasClients && _scrollController.position.haveDimensions;
+}
+
+/// Publishes its own minimum width to [minWidth] before laying out [child].
+class _MinWidthSource extends SingleChildRenderObjectWidget {
+  const _MinWidthSource({required this.minWidth, required super.child});
+
+  final ValueNotifier<double> minWidth;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMinWidthSource(minWidth);
+}
+
+class _RenderMinWidthSource extends RenderProxyBox {
+  _RenderMinWidthSource(this.minWidth);
+
+  final ValueNotifier<double> minWidth;
+
+  @override
+  void performLayout() {
+    invokeLayoutCallback<BoxConstraints>((constraints) {
+      minWidth.value = constraints.minWidth;
+    });
+    super.performLayout();
+  }
+}
+
+/// Widens [child] to [minWidth] without adding it to the intrinsic width, so a
+/// parent that sizes itself by its content can still shrink.
+class _MinWidthBox extends SingleChildRenderObjectWidget {
+  const _MinWidthBox({required this.minWidth, required super.child});
+
+  final ValueNotifier<double> minWidth;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMinWidthBox(minWidth);
+}
+
+class _RenderMinWidthBox extends RenderProxyBox {
+  _RenderMinWidthBox(this.minWidth);
+
+  final ValueNotifier<double> minWidth;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    minWidth.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    minWidth.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    child!.layout(
+      BoxConstraints(minWidth: minWidth.value).enforce(constraints),
+      parentUsesSize: true,
+    );
+    size = child!.size;
+  }
 }
 
 /// Animation types for [TextScroll] widget.

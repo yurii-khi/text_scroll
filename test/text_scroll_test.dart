@@ -712,6 +712,33 @@ void main() {
       expect(tester.getSize(find.text('XYZ')).width, 100);
     });
 
+    testWidgets('text that fits follows the width it is given', (tester) async {
+      Future<void> mountIn(BoxConstraints constraints) => tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: ConstrainedBox(
+              constraints: constraints,
+              child: scroll(content: 'ABC'),
+            ),
+          ),
+        ),
+      );
+      final widths = <double>[];
+      for (final constraints in const [
+        BoxConstraints(maxWidth: 200),
+        BoxConstraints.tightFor(width: 200),
+        BoxConstraints.tightFor(width: 60),
+        BoxConstraints(maxWidth: 200),
+      ]) {
+        await mountIn(constraints);
+        widths.add(tester.getSize(find.text('ABC')).width);
+        await sample(tester, second);
+        expect(shown(tester), 'ABC');
+      }
+
+      expect(widths, [30, 200, 60, 30]);
+    });
+
     testWidgets('an intrinsic column shrinks back after a sibling shrinks', (
       tester,
     ) async {
