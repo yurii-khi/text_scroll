@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -281,6 +282,7 @@ class _TextScrollState extends State<TextScroll> {
   final Set<Timer> _waits = {};
   String? _endlessText;
   double? _originalTextWidth;
+  double? _contentWidth;
   Timer? _timer;
   bool _running = false;
   int _counter = 0;
@@ -306,7 +308,7 @@ class _TextScrollState extends State<TextScroll> {
             RenderComparison.layout) {
       _restart();
     }
-    if (_timer?.isActive == false && _hasRoundsLeft) _startTicking();
+    _resumeTicking();
   }
 
   @override
@@ -339,23 +341,26 @@ class _TextScrollState extends State<TextScroll> {
       textDirection: widget.textDirection,
       child: _MinWidthSource(
         minWidth: _boxMinWidth,
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          physics: NeverScrollableScrollPhysics(),
-          scrollDirection: Axis.horizontal,
-          child: _MinWidthBox(
-            minWidth: _boxMinWidth,
-            child: widget.selectable
-                ? SelectableText(
-                    _endlessText ?? widget.text,
-                    style: widget.style,
-                    textAlign: widget.textAlign,
-                  )
-                : Text(
-                    _endlessText ?? widget.text,
-                    style: widget.style,
-                    textAlign: widget.textAlign,
-                  ),
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetricsChanged,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            physics: NeverScrollableScrollPhysics(),
+            scrollDirection: Axis.horizontal,
+            child: _MinWidthBox(
+              minWidth: _boxMinWidth,
+              child: widget.selectable
+                  ? SelectableText(
+                      _endlessText ?? widget.text,
+                      style: widget.style,
+                      textAlign: widget.textAlign,
+                    )
+                  : Text(
+                      _endlessText ?? widget.text,
+                      style: widget.style,
+                      textAlign: widget.textAlign,
+                    ),
+            ),
           ),
         ),
       ),
@@ -452,6 +457,10 @@ class _TextScrollState extends State<TextScroll> {
     });
   }
 
+  void _resumeTicking() {
+    if (_timer?.isActive == false && _hasRoundsLeft) _startTicking();
+  }
+
   Future<void> _run() async {
     _running = true;
     final int generation = _generation;
@@ -479,6 +488,7 @@ class _TextScrollState extends State<TextScroll> {
             '\u{00A0}' * (widget.intervalSpaces ?? 1) +
             widget.text;
       });
+      _measureAfterLayout();
       return false;
     }
 
@@ -546,9 +556,35 @@ class _TextScrollState extends State<TextScroll> {
     return Duration(milliseconds: max(1, (extent * 1000 / velocity).round()));
   }
 
+  bool _onMetricsChanged(ScrollMetricsNotification notification) {
+    if (notification.depth != 0) return false;
+    final double? oldContentWidth = _contentWidth;
+    _measure(notification.metrics);
+    if (oldContentWidth != null &&
+        (_contentWidth! - oldContentWidth).abs() > precisionErrorTolerance) {
+      setState(_restart);
+      _scrollController.jumpTo(notification.metrics.minScrollExtent);
+      _resumeTicking();
+    }
+    return false;
+  }
+
+  void _measure(ScrollMetrics metrics) {
+    _contentWidth = metrics.maxScrollExtent + metrics.viewportDimension;
+  }
+
+  void _measureAfterLayout() {
+    _contentWidth = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _hasDimensions) _measure(_scrollController.position);
+    });
+  }
+
   void _restart() {
     final int generation = ++_generation;
     _counter = 0;
+    _running = true;
+    _measureAfterLayout();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_isStale(generation)) return;
       if (_hasDimensions) {

@@ -415,6 +415,39 @@ void main() {
       expect(maxOf(offsets), closeTo(147, 8));
     });
 
+    for (final (label, wrap)
+        in <(String, Widget Function(Widget child, bool changed))>[
+          (
+            'text scale',
+            (child, changed) => MediaQuery(
+              data: MediaQueryData(
+                textScaler: TextScaler.linear(changed ? 0.7 : 1),
+              ),
+              child: child,
+            ),
+          ),
+          (
+            'default text style',
+            (child, changed) => DefaultTextStyle(
+              style: TextStyle(letterSpacing: changed ? -3 : 0),
+              child: child,
+            ),
+          ),
+        ]) {
+      testWidgets('a $label change mid-scroll re-measures the round', (
+        tester,
+      ) async {
+        await mount(tester, wrap(scroll(), false));
+        await sample(tester, second);
+        await mount(tester, wrap(scroll(), true));
+        await tester.pump();
+        expect(offset(tester), 0);
+
+        final offsets = await sample(tester, const Duration(seconds: 3));
+        expect(maxOf(offsets), closeTo(147, 8));
+      });
+    }
+
     testWidgets('a parent rebuilding with a fresh Paint completes the round', (
       tester,
     ) async {
