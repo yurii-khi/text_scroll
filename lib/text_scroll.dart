@@ -678,10 +678,13 @@ class _RenderMinWidthBox extends RenderProxyBox {
 
   @override
   void performLayout() {
-    child!.layout(
-      BoxConstraints(minWidth: minWidth.value).enforce(constraints),
-      parentUsesSize: true,
-    );
+    child!.layout(constraints, parentUsesSize: true);
+    if (child!.size.width < minWidth.value) {
+      child!.layout(
+        constraints.tighten(width: minWidth.value),
+        parentUsesSize: true,
+      );
+    }
     size = child!.size;
   }
 }

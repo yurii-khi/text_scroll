@@ -630,6 +630,16 @@ void main() {
     );
   });
 
+  testWidgets('selectable text that fits is not doubled', (tester) async {
+    await mount(tester, scroll(content: 'ABC', selectable: true));
+    await sample(tester, second);
+
+    expect(
+      tester.widget<SelectableText>(find.byType(SelectableText)).data,
+      'ABC',
+    );
+  });
+
   testWidgets('selectable text scrolls', (tester) async {
     await mount(tester, scroll(selectable: true));
     final offsets = await sample(tester, const Duration(seconds: 2));
