@@ -437,8 +437,7 @@ class _TextScrollState extends State<TextScroll> {
             '\u{00A0}' * (widget.intervalSpaces ?? 1) +
             widget.text;
       });
-      _measureAfterLayout();
-      await WidgetsBinding.instance.endOfFrame;
+      await _measureAfterLayout();
       if (!mounted || generation != _generation) return false;
       if (_originalTextFits(_position) ||
           scaler != MediaQuery.textScalerOf(context)) {
@@ -449,13 +448,17 @@ class _TextScrollState extends State<TextScroll> {
 
     final double singleRoundExtent =
         _contentWidth(_position) - _originalTextWidth!;
-    if (singleRoundExtent <= 0) return false;
+    if (singleRoundExtent <= 0) {
+      setState(() => _endlessText = null);
+      _measured = null;
+      return false;
+    }
 
     await _scrollTo(singleRoundExtent);
     if (_isStale(generation)) return false;
     _scrollController.jumpTo(_position.minScrollExtent);
     await _wait(widget.pauseBetween);
-    return !_isStale(generation);
+    return true;
   }
 
   Future<bool> _animateBouncing(int generation) async {
@@ -465,10 +468,12 @@ class _TextScrollState extends State<TextScroll> {
     }
     await _wait(widget.pauseOnBounce);
     if (_isStale(generation)) return false;
-    await _scrollTo(_position.minScrollExtent);
-    if (_isStale(generation)) return false;
+    while (_position.extentBefore > 0) {
+      await _scrollTo(_position.minScrollExtent);
+      if (_isStale(generation)) return false;
+    }
     await _wait(widget.pauseBetween);
-    return !_isStale(generation);
+    return true;
   }
 
   Future<void> _scrollTo(double target) {
@@ -528,13 +533,16 @@ class _TextScrollState extends State<TextScroll> {
   bool _differ(double a, double b) =>
       !nearEqual(a, b, Tolerance.defaultTolerance.distance);
 
-  void _measureAfterLayout() {
+  Future<void> _measureAfterLayout() {
+    final completer = Completer<void>();
     _measured = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _hasDimensions) {
         _measured = _position.copyWith();
       }
+      completer.complete();
     });
+    return completer.future;
   }
 
   void _restart() {

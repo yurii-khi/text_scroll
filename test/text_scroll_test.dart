@@ -62,6 +62,27 @@ TextScroll scroll({
   );
 }
 
+class KeepAliveRow extends StatefulWidget {
+  const KeepAliveRow({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<KeepAliveRow> createState() => _KeepAliveRowState();
+}
+
+class _KeepAliveRowState extends State<KeepAliveRow>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
 double offset(WidgetTester tester) => tester
     .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
     .controller!
@@ -1032,6 +1053,19 @@ void main() {
       );
     }
 
+    testWidgets('bouncing: goes all the way back in a box that got wider', (
+      tester,
+    ) async {
+      TextScroll once() =>
+          scroll(mode: TextScrollMode.bouncing, numberOfReps: 1);
+      await mount(tester, once(), width: 60);
+      await sample(tester, const Duration(milliseconds: 1600));
+      expect(offset(tester), greaterThan(110));
+      await mount(tester, once(), width: 150);
+
+      expect((await sample(tester, const Duration(seconds: 2))).last, 0);
+    });
+
     testWidgets('bouncing: keeps moving while its width is animated', (
       tester,
     ) async {
@@ -1193,6 +1227,63 @@ void main() {
       expect(maxOf(await sample(tester, second)), greaterThan(45));
     });
   }
+
+  testWidgets('restarts beside a widget that waits for the end of the frame', (
+    tester,
+  ) async {
+    Widget page(String content) => Column(
+      children: [
+        scroll(content: content),
+        Builder(
+          key: ValueKey(content),
+          builder: (_) {
+            WidgetsBinding.instance.endOfFrame;
+            return const SizedBox();
+          },
+        ),
+      ],
+    );
+    await mount(tester, page(text));
+    await sample(tester, second);
+    await mount(tester, page('abcdefghijklmnopqrstuvwxyz'));
+
+    expect(maxOf(await sample(tester, second)), greaterThan(80));
+  });
+
+  testWidgets('a restart in a row kept alive off screen scrolls once back', (
+    tester,
+  ) async {
+    final speed = ValueNotifier(velocity);
+    final list = ScrollController();
+    addTearDown(list.dispose);
+    await mount(
+      tester,
+      SizedBox(
+        height: 100,
+        child: ListView(
+          controller: list,
+          children: [
+            KeepAliveRow(
+              child: ValueListenableBuilder(
+                valueListenable: speed,
+                builder: (_, value, _) => scroll(velocity: value),
+              ),
+            ),
+            for (var i = 0; i < 40; i++) const SizedBox(height: 100),
+          ],
+        ),
+      ),
+    );
+    await sample(tester, second);
+    list.jumpTo(3000);
+    await tester.pump();
+    speed.value = const Velocity(pixelsPerSecond: Offset(200, 0));
+    await tester.pump(second);
+    list.jumpTo(0);
+    final offsets = await sample(tester, const Duration(seconds: 2));
+
+    expect(maxOf(offsets), closeTo(210, 10));
+  });
 
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
