@@ -349,7 +349,9 @@ class _TextScrollState extends State<TextScroll> {
           onNotification: _onMetricsChanged,
           child: SingleChildScrollView(
             controller: _scrollController,
-            physics: NeverScrollableScrollPhysics(),
+            physics: const NeverScrollableScrollPhysics(
+              parent: ClampingScrollPhysics(),
+            ),
             scrollDirection: Axis.horizontal,
             child: _MinWidthBox(
               minWidth: _boxMinWidth,
@@ -450,8 +452,10 @@ class _TextScrollState extends State<TextScroll> {
   }
 
   Future<bool> _animateBouncing(int generation) async {
-    await _scrollTo(_position.maxScrollExtent);
-    if (_isStale(generation)) return false;
+    while (_position.extentAfter > 0) {
+      await _scrollTo(_position.maxScrollExtent);
+      if (_isStale(generation)) return false;
+    }
     await _wait(widget.pauseOnBounce);
     if (_isStale(generation)) return false;
     await _scrollTo(_position.minScrollExtent);
@@ -494,18 +498,11 @@ class _TextScrollState extends State<TextScroll> {
     }
 
     final bool overflowed = before.maxScrollExtent > 0;
-    final bool overflows = now.maxScrollExtent > 0;
-    final bool resized = _differ(
-      before.viewportDimension,
-      now.viewportDimension,
-    );
-    final bool remeasure = overflowed
+    if (overflowed
         ? _differ(_contentWidth(before), _contentWidth(now)) ||
               _originalTextFits(now)
-        : overflows;
-    if (remeasure ||
-        overflowed && resized && widget.mode == TextScrollMode.bouncing) {
-      setState(() => _restart(resetRounds: remeasure));
+        : now.maxScrollExtent > 0) {
+      setState(_restart);
       _scrollController.jumpTo(now.minScrollExtent);
     }
     return false;
@@ -529,9 +526,9 @@ class _TextScrollState extends State<TextScroll> {
     });
   }
 
-  void _restart({bool resetRounds = true}) {
+  void _restart() {
     final int generation = ++_generation;
-    if (resetRounds) _counter = 0;
+    _counter = 0;
     _running = true;
     _measureAfterLayout();
     WidgetsBinding.instance.addPostFrameCallback((_) {

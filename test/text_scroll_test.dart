@@ -991,15 +991,52 @@ void main() {
       expect(offsets.last, greaterThan(150));
     });
 
-    testWidgets('bouncing: restarts the round to the new end', (tester) async {
-      await mount(tester, scroll(mode: TextScrollMode.bouncing));
-      await sample(tester, const Duration(milliseconds: 500));
-      await mount(tester, scroll(mode: TextScrollMode.bouncing), width: 150);
-      await tester.pump();
-      expect(offset(tester), 0);
+    for (final (label, width, end) in [
+      ('wider', 150.0, 50.0),
+      ('narrower', 60.0, 140.0),
+    ]) {
+      testWidgets(
+        'bouncing: goes on to the new end in a $label box',
+        (tester) async {
+          await mount(tester, scroll(mode: TextScrollMode.bouncing));
+          final offsets = await sample(
+            tester,
+            const Duration(milliseconds: 400),
+          );
+          await mount(
+            tester,
+            scroll(mode: TextScrollMode.bouncing),
+            width: width,
+          );
+          offsets.addAll(await sample(tester, const Duration(seconds: 3)));
 
-      final offsets = await sample(tester, const Duration(seconds: 3));
-      expect(maxOf(offsets), closeTo(50, 0.5));
+          expect(maxOf(offsets), closeTo(end, 0.5));
+          final top = offsets.indexWhere((o) => (o - end).abs() < 0.5);
+          expect(jumpBacks(offsets.sublist(0, top + 1)), 0);
+          expect(offsets.skip(top), contains(0));
+        },
+        variant: const TargetPlatformVariant({
+          TargetPlatform.android,
+          TargetPlatform.iOS,
+        }),
+      );
+    }
+
+    testWidgets('bouncing: keeps moving while its width is animated', (
+      tester,
+    ) async {
+      final offsets = <double>[];
+      for (var i = 0; i < 100; i++) {
+        await mount(
+          tester,
+          scroll(mode: TextScrollMode.bouncing),
+          width: 100 + i / 2,
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+        offsets.add(offset(tester));
+      }
+
+      expect(maxOf(offsets), greaterThan(45));
     });
 
     testWidgets('settles in a table that sizes its columns by the content', (
