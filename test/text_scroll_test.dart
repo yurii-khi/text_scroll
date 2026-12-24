@@ -1149,6 +1149,28 @@ void main() {
     expect(restAfterFirstJumpBack(offsets), lessThanOrEqualTo(2));
   });
 
+  group('a change on the frame that doubles the text', () {
+    testWidgets('a wider box shows it once', (tester) async {
+      await mount(tester, scroll(), width: 150);
+      await mount(tester, scroll(), width: 250);
+
+      expect(await sample(tester, second), everyElement(0));
+      expect(shown(tester), text);
+    });
+
+    testWidgets('a text scale is measured', (tester) async {
+      Widget scaled(double scale) => MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: scroll(),
+      );
+      await mount(tester, scaled(1));
+      await mount(tester, scaled(2));
+      final offsets = await sample(tester, const Duration(seconds: 6));
+
+      expect(maxOf(offsets), closeTo(420, 6));
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

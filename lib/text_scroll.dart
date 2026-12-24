@@ -428,6 +428,7 @@ class _TextScrollState extends State<TextScroll> {
 
   Future<bool> _animateEndless(int generation) async {
     if (_endlessText == null) {
+      final TextScaler scaler = MediaQuery.textScalerOf(context);
       setState(() {
         _originalTextWidth = _contentWidth(_position);
         _endlessText =
@@ -437,7 +438,12 @@ class _TextScrollState extends State<TextScroll> {
       });
       _measureAfterLayout();
       await WidgetsBinding.instance.endOfFrame;
-      if (_isStale(generation)) return false;
+      if (!mounted || generation != _generation) return false;
+      if (_originalTextFits(_position) ||
+          scaler != MediaQuery.textScalerOf(context)) {
+        setState(_restart);
+        return false;
+      }
     }
 
     final double singleRoundExtent =
