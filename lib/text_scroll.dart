@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/physics.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 
 /// TextScroll widget automatically scrolls provided [text] according
@@ -230,7 +230,8 @@ class TextScroll extends StatefulWidget {
   /// ```
   final bool fadedBorder;
 
-  /// Sets width of the faded border.
+  /// Sets width of the faded border, as a fraction of the widget's width.
+  /// At most half of it when both sides fade.
   /// Default is `0.2`.
   ///
   /// Example:
