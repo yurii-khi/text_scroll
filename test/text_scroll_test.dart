@@ -286,13 +286,60 @@ void main() {
 
     testWidgets('auto: fades long text only', (tester) async {
       await mount(tester, scroll(fadedBorder: true));
-      await tester.pump();
-      expect(find.byType(ShaderMask), findsOneWidget);
+      expect(await alphasAt(tester, [2]), [lessThan(40)]);
 
       await mount(tester, scroll(fadedBorder: true, content: 'ABC'));
-      await tester.pump();
-      expect(find.byType(ShaderMask), findsNothing);
+      expect(await alphasAt(tester, [2]), [255]);
     });
+
+    testWidgets('auto: judges the text in its inherited style', (tester) async {
+      await mount(
+        tester,
+        DefaultTextStyle(
+          style: style,
+          child: TextScroll('ABCDEFGHI', fadedBorder: true, velocity: velocity),
+        ),
+      );
+
+      expect(await alphasAt(tester, [2]), [255]);
+    });
+
+    testWidgets('sizes a parent by its content', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: IntrinsicWidth(
+              child: scroll(content: 'ABC', fadedBorder: true),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.getSize(find.byType(TextScroll)).width, 30);
+    });
+
+    for (final width in [0.2, 0.3, 0.45, 1.0]) {
+      testWidgets('fadedBorderWidth $width fades both edges alike', (
+        tester,
+      ) async {
+        await mount(
+          tester,
+          TextScroll(
+            text,
+            style: style,
+            fadedBorder: true,
+            fadedBorderWidth: width,
+            delayBefore: second,
+          ),
+        );
+        final alphas = await alphasAt(tester, [5, 15, 25, 49, 74, 84, 94]);
+
+        for (var i = 0; i < 3; i++) {
+          expect(alphas[i], closeTo(alphas[6 - i], 3));
+        }
+        expect(alphas[3], greaterThan(240));
+      });
+    }
 
     testWidgets('always: fades text that fits too', (tester) async {
       await mount(
@@ -303,9 +350,8 @@ void main() {
           fadeBorderVisibility: FadeBorderVisibility.always,
         ),
       );
-      await tester.pump();
 
-      expect(find.byType(ShaderMask), findsOneWidget);
+      expect(await alphasAt(tester, [2]), [lessThan(40)]);
     });
 
     const edges = [0, 50, 99];

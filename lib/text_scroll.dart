@@ -339,7 +339,7 @@ class _TextScrollState extends State<TextScroll> {
 
     final String? semanticsLabel = _endlessText == null ? null : widget.text;
 
-    Widget baseWidget = Directionality(
+    final Widget baseWidget = Directionality(
       textDirection: widget.textDirection,
       child: _MinWidthSource(
         minWidth: _boxMinWidth,
@@ -370,79 +370,32 @@ class _TextScrollState extends State<TextScroll> {
       ),
     );
 
-    /// Used to add the fade border effect, if enabled
-    Widget? fadeBorderWidget;
+    if (!widget.fadedBorder) return baseWidget;
+    return ShaderMask(
+      blendMode: BlendMode.dstOut,
+      shaderCallback: (rect) => _fade.createShader(rect),
+      child: baseWidget,
+    );
+  }
 
-    /// If fade border is enabled
-    if (widget.fadedBorder) {
-      ///Fill list with amount of transparent colors to make the text visible
-      final List<Color> colors = List.generate(
-        1 ~/ widget.fadedBorderWidth! - 1,
-        (index) {
-          return Colors.transparent;
-        },
-        growable: true,
-      );
-
-      ///Add black color to add gradient fade out
-      if (widget.fadeBorderSide == FadeBorderSide.both ||
-          widget.fadeBorderSide == FadeBorderSide.left) {
-        colors.insert(0, Colors.black);
-      } else {
-        colors.add(Colors.transparent);
-      }
-      if (widget.fadeBorderSide == FadeBorderSide.both ||
-          widget.fadeBorderSide == FadeBorderSide.right) {
-        colors.add(Colors.black);
-      } else {
-        colors.add(Colors.transparent);
-      }
-
-      ///Calculate the stops for the gradient
-      final List<double> stops = List.generate(1 ~/ widget.fadedBorderWidth!, (
-        index,
-      ) {
-        return (index + 1) * widget.fadedBorderWidth!;
-      }, growable: true);
-
-      ///Add first stop to list
-      stops.insert(0, 0);
-
-      /// Pre-render text to get it's width
-      final TextPainter textPrototype = TextPainter(
-        text: TextSpan(text: _endlessText ?? widget.text, style: widget.style),
-        textDirection: widget.textDirection,
-        textScaler: MediaQuery.of(context).textScaler,
-        textWidthBasis: TextWidthBasis.longestLine,
-      )..layout();
-
-      ///Apply ShaderMask to the text
-      fadeBorderWidget = LayoutBuilder(
-        builder: (context, constraints) {
-          ///When text is wider than the widget, apply ShaderMask
-          if (widget.fadeBorderVisibility == FadeBorderVisibility.always ||
-              constraints.maxWidth < textPrototype.size.width) {
-            return ShaderMask(
-              blendMode: BlendMode.dstOut,
-              shaderCallback: (rect) {
-                return LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: colors,
-                  stops: stops,
-                ).createShader(rect);
-              },
-              child: baseWidget,
-            );
-          } else {
-            ///When text is smaller than the widget, just return the text
-            return baseWidget;
-          }
-        },
-      );
-    }
-
-    return fadeBorderWidget ?? baseWidget;
+  LinearGradient get _fade {
+    final bool visible =
+        widget.fadeBorderVisibility == FadeBorderVisibility.always ||
+        _hasDimensions && _scrollController.position.maxScrollExtent > 0;
+    final bool left = visible && widget.fadeBorderSide != FadeBorderSide.right;
+    final bool right = visible && widget.fadeBorderSide != FadeBorderSide.left;
+    final double width = left && right
+        ? min(widget.fadedBorderWidth!, 0.5)
+        : widget.fadedBorderWidth!;
+    return LinearGradient(
+      colors: [
+        left ? Colors.black : Colors.transparent,
+        Colors.transparent,
+        Colors.transparent,
+        right ? Colors.black : Colors.transparent,
+      ],
+      stops: [0, left ? width : 0, right ? 1 - width : 1, 1],
+    );
   }
 
   Future<void> _start() async {
