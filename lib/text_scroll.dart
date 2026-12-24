@@ -337,6 +337,8 @@ class _TextScrollState extends State<TextScroll> {
       'fadedBorderInterval must be between 0 and 1 when fadedBorder is true',
     );
 
+    final String? semanticsLabel = _endlessText == null ? null : widget.text;
+
     Widget baseWidget = Directionality(
       textDirection: widget.textDirection,
       child: _MinWidthSource(
@@ -354,11 +356,13 @@ class _TextScrollState extends State<TextScroll> {
                       _endlessText ?? widget.text,
                       style: widget.style,
                       textAlign: widget.textAlign,
+                      semanticsLabel: semanticsLabel,
                     )
                   : Text(
                       _endlessText ?? widget.text,
                       style: widget.style,
                       textAlign: widget.textAlign,
+                      semanticsLabel: semanticsLabel,
                     ),
             ),
           ),

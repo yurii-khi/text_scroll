@@ -640,6 +640,20 @@ void main() {
     );
   });
 
+  for (final selectable in [false, true]) {
+    testWidgets(
+      'a screen reader reads the text once, selectable: $selectable',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await mount(tester, scroll(selectable: selectable));
+        await sample(tester, second);
+
+        expect(find.bySemanticsLabel(text), findsOneWidget);
+        semantics.dispose();
+      },
+    );
+  }
+
   testWidgets('does not share a scroll offset with the list around it', (
     tester,
   ) async {
