@@ -304,6 +304,21 @@ void main() {
       expect(await alphasAt(tester, [2]), [255]);
     });
 
+    testWidgets('turned on and off mid-scroll, it leaves the text in place', (
+      tester,
+    ) async {
+      await mount(tester, scroll());
+      final offsets = await sample(tester, second);
+      for (final fadedBorder in [true, false]) {
+        await mount(tester, scroll(fadedBorder: fadedBorder));
+        expect(await alphasAt(tester, [2]), [fadedBorder ? lessThan(40) : 255]);
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 300)));
+      }
+
+      expect(jumpBacks(offsets), 0);
+      expect(offsets.last, greaterThan(120));
+    });
+
     testWidgets('sizes a parent by its content', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

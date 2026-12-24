@@ -277,6 +277,7 @@ class TextScroll extends StatefulWidget {
 }
 
 class _TextScrollState extends State<TextScroll> {
+  final _contentKey = GlobalKey();
   final _scrollController = ScrollController(keepScrollOffset: false);
   final _boxMinWidth = ValueNotifier<double>(0);
   final Set<Timer> _waits = {};
@@ -340,6 +341,7 @@ class _TextScrollState extends State<TextScroll> {
     final String? semanticsLabel = _endlessText == null ? null : widget.text;
 
     final Widget baseWidget = Directionality(
+      key: _contentKey,
       textDirection: widget.textDirection,
       child: _MinWidthSource(
         minWidth: _boxMinWidth,
