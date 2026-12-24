@@ -353,6 +353,7 @@ class _TextScrollState extends State<TextScroll> {
             scrollDirection: Axis.horizontal,
             child: _MinWidthBox(
               minWidth: _boxMinWidth,
+              doubled: _endlessText != null,
               child: widget.selectable
                   ? SelectableText(
                       _endlessText ?? widget.text,
@@ -500,7 +501,7 @@ class _TextScrollState extends State<TextScroll> {
     );
     final bool remeasure = overflowed
         ? _differ(_contentWidth(before), _contentWidth(now)) ||
-              resized && _endlessTextFits(now)
+              _originalTextFits(now)
         : overflows;
     if (remeasure ||
         overflowed && resized && widget.mode == TextScrollMode.bouncing) {
@@ -510,7 +511,7 @@ class _TextScrollState extends State<TextScroll> {
     return false;
   }
 
-  bool _endlessTextFits(ScrollMetrics metrics) =>
+  bool _originalTextFits(ScrollMetrics metrics) =>
       _endlessText != null && metrics.viewportDimension >= _originalTextWidth!;
 
   double _contentWidth(ScrollMetrics metrics) =>
@@ -557,7 +558,6 @@ class _TextScrollState extends State<TextScroll> {
   ScrollPosition get _position => _scrollController.position;
 }
 
-/// Publishes its own minimum width to [minWidth] before laying out [child].
 class _MinWidthSource extends SingleChildRenderObjectWidget {
   const _MinWidthSource({required this.minWidth, required super.child});
 
@@ -582,22 +582,47 @@ class _RenderMinWidthSource extends RenderProxyBox {
   }
 }
 
-/// Widens [child] to [minWidth] without adding it to the intrinsic width, so a
-/// parent that sizes itself by its content can still shrink.
+/// Widens the text to [minWidth]. A parent that sizes itself by its content sees
+/// neither that width nor the second copy of [doubled] text, so scrolling never
+/// changes the layout around it.
 class _MinWidthBox extends SingleChildRenderObjectWidget {
-  const _MinWidthBox({required this.minWidth, required super.child});
+  const _MinWidthBox({
+    required this.minWidth,
+    required this.doubled,
+    required super.child,
+  });
 
   final ValueNotifier<double> minWidth;
+  final bool doubled;
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
+  _RenderMinWidthBox createRenderObject(BuildContext context) =>
       _RenderMinWidthBox(minWidth);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMinWidthBox renderObject,
+  ) {
+    renderObject.doubled = doubled;
+  }
 }
 
 class _RenderMinWidthBox extends RenderProxyBox {
   _RenderMinWidthBox(this.minWidth);
 
   final ValueNotifier<double> minWidth;
+  ({double min, double max})? _single;
+
+  set doubled(bool value) {
+    if (value == (_single != null)) return;
+    _single = value
+        ? (
+            min: child!.getMinIntrinsicWidth(double.infinity),
+            max: child!.getMaxIntrinsicWidth(double.infinity),
+          )
+        : null;
+  }
 
   @override
   void attach(PipelineOwner owner) {
@@ -610,6 +635,14 @@ class _RenderMinWidthBox extends RenderProxyBox {
     minWidth.removeListener(markNeedsLayout);
     super.detach();
   }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _single?.min ?? super.computeMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _single?.max ?? super.computeMaxIntrinsicWidth(height);
 
   @override
   void performLayout() {

@@ -1029,16 +1029,19 @@ void main() {
       );
       for (final width in [300.0, 500.0, 800.0, 560.0, 500.0, 300.0]) {
         await mountTable(width);
-        await sample(tester, second);
-        final widths = <double>{};
-        final lengths = <int>{};
-        for (var i = 0; i < 40; i++) {
+        final widths = {tester.getSize(find.byType(TextScroll)).width};
+        final offsets = <double>[];
+        for (var i = 0; i < 100; i++) {
           await tester.pump(tick);
           widths.add(tester.getSize(find.byType(TextScroll)).width);
-          lengths.add(shown(tester).length);
+          offsets.add(offset(tester));
         }
         expect(widths, hasLength(1), reason: '$width');
-        expect(lengths, hasLength(1), reason: '$width');
+        expect(
+          maxOf(offsets),
+          width < 580 ? closeTo(400, 6) : 0,
+          reason: '$width',
+        );
       }
     });
   });
