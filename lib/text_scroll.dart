@@ -284,7 +284,7 @@ class _TextScrollState extends State<TextScroll> {
   String? _endlessText;
   double? _originalTextWidth;
   ScrollMetrics? _measured;
-  Timer? _timer;
+  bool _started = false;
   bool _running = false;
   int _counter = 0;
   int _generation = 0;
@@ -308,13 +308,13 @@ class _TextScrollState extends State<TextScroll> {
         layoutOf(widget.style).compareTo(layoutOf(oldWidget.style)) ==
             RenderComparison.layout) {
       _restart();
+    } else if (widget.numberOfReps != oldWidget.numberOfReps) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _run());
     }
-    _resumeTicking();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     for (final wait in _waits) {
       wait.cancel();
     }
@@ -383,7 +383,7 @@ class _TextScrollState extends State<TextScroll> {
   LinearGradient get _fade {
     final bool visible =
         widget.fadeBorderVisibility == FadeBorderVisibility.always ||
-        _hasDimensions && _scrollController.position.maxScrollExtent > 0;
+        _hasDimensions && _position.maxScrollExtent > 0;
     final bool left = visible && widget.fadeBorderSide != FadeBorderSide.right;
     final bool right = visible && widget.fadeBorderSide != FadeBorderSide.left;
     final double width = left && right
@@ -402,95 +402,73 @@ class _TextScrollState extends State<TextScroll> {
 
   Future<void> _start() async {
     await _wait(widget.delayBefore);
-    if (!mounted) return;
-    _startTicking();
-  }
-
-  void _startTicking() {
-    _timer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
-      if (!_hasRoundsLeft) {
-        timer.cancel();
-      } else if (!_running && _hasDimensions) {
-        _run();
-      }
-    });
-  }
-
-  void _resumeTicking() {
-    if (_timer?.isActive == false && _hasRoundsLeft) _startTicking();
+    _started = true;
+    _run();
   }
 
   Future<void> _run() async {
+    if (!mounted || !_started || _running || !_hasDimensions) return;
     _running = true;
     final int generation = _generation;
-    final bool completed = widget.mode == TextScrollMode.bouncing
-        ? await _animateBouncing(generation)
-        : await _animateEndless(generation);
-    if (generation != _generation) return;
-    if (completed) _counter++;
+    while (_hasRoundsLeft &&
+        widget.velocity.pixelsPerSecond.dx > 0 &&
+        _position.maxScrollExtent > 0) {
+      final bool completed = widget.mode == TextScrollMode.bouncing
+          ? await _animateBouncing(generation)
+          : await _animateEndless(generation);
+      if (_isStale(generation)) return;
+      if (!completed) break;
+      _counter++;
+    }
     _running = false;
   }
 
   Future<bool> _animateEndless(int generation) async {
-    final ScrollPosition position = _scrollController.position;
-    if (position.maxScrollExtent <= 0) {
-      if (_endlessText != null) setState(() => _endlessText = null);
-      return true;
-    }
-
     if (_endlessText == null) {
       setState(() {
-        _originalTextWidth = _contentWidth(position);
+        _originalTextWidth = _contentWidth(_position);
         _endlessText =
             widget.text +
             '\u{00A0}' * (widget.intervalSpaces ?? 1) +
             widget.text;
       });
       _measureAfterLayout();
-      return false;
+      await WidgetsBinding.instance.endOfFrame;
+      if (_isStale(generation)) return false;
     }
 
     final double singleRoundExtent =
-        _contentWidth(position) - _originalTextWidth!;
-    final Duration duration = _getDuration(singleRoundExtent);
-    if (duration <= Duration.zero) {
-      return widget.velocity.pixelsPerSecond.dx <= 0;
-    }
+        _contentWidth(_position) - _originalTextWidth!;
+    if (singleRoundExtent <= 0) return false;
 
-    await _scrollController.animateTo(
-      singleRoundExtent,
-      duration: duration,
-      curve: Curves.linear,
-    );
+    await _scrollTo(singleRoundExtent);
     if (_isStale(generation)) return false;
-    _scrollController.jumpTo(position.minScrollExtent);
+    _scrollController.jumpTo(_position.minScrollExtent);
     await _wait(widget.pauseBetween);
     return !_isStale(generation);
   }
 
   Future<bool> _animateBouncing(int generation) async {
-    final ScrollPosition position = _scrollController.position;
-    final double maxExtent = position.maxScrollExtent;
-    final double minExtent = position.minScrollExtent;
-    final Duration duration = _getDuration(maxExtent - minExtent);
-    if (duration <= Duration.zero) return true;
-
-    await _scrollController.animateTo(
-      maxExtent,
-      duration: duration,
-      curve: Curves.linear,
-    );
+    await _scrollTo(_position.maxScrollExtent);
     if (_isStale(generation)) return false;
     await _wait(widget.pauseOnBounce);
     if (_isStale(generation)) return false;
-    await _scrollController.animateTo(
-      minExtent,
-      duration: duration,
-      curve: Curves.linear,
-    );
+    await _scrollTo(_position.minScrollExtent);
     if (_isStale(generation)) return false;
     await _wait(widget.pauseBetween);
     return !_isStale(generation);
+  }
+
+  Future<void> _scrollTo(double target) {
+    final double distance = (target - _scrollController.offset).abs();
+    final double velocity = widget.velocity.pixelsPerSecond.dx;
+    return _scrollController.animateTo(
+      target,
+      duration: Duration(
+        milliseconds: max(1, (distance * 1000 / velocity).round()),
+      ),
+      curve: Curves.linear,
+    );
   }
 
   Future<void> _wait(Duration? duration) {
@@ -505,18 +483,14 @@ class _TextScrollState extends State<TextScroll> {
     return completer.future;
   }
 
-  Duration _getDuration(double extent) {
-    final double velocity = widget.velocity.pixelsPerSecond.dx;
-    if (velocity <= 0 || extent <= 0) return Duration.zero;
-
-    return Duration(milliseconds: max(1, (extent * 1000 / velocity).round()));
-  }
-
   bool _onMetricsChanged(ScrollMetricsNotification notification) {
     if (notification.depth != 0) return false;
     final ScrollMetrics? before = _measured;
     final ScrollMetrics now = _measured = notification.metrics;
-    if (before == null) return false;
+    if (before == null) {
+      _run();
+      return false;
+    }
 
     final bool overflowed = before.maxScrollExtent > 0;
     final bool overflows = now.maxScrollExtent > 0;
@@ -532,7 +506,6 @@ class _TextScrollState extends State<TextScroll> {
         overflowed && resized && widget.mode == TextScrollMode.bouncing) {
       setState(() => _restart(resetRounds: remeasure));
       _scrollController.jumpTo(now.minScrollExtent);
-      _resumeTicking();
     }
     return false;
   }
@@ -550,7 +523,7 @@ class _TextScrollState extends State<TextScroll> {
     _measured = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _hasDimensions) {
-        _measured = _scrollController.position.copyWith();
+        _measured = _position.copyWith();
       }
     });
   }
@@ -563,9 +536,10 @@ class _TextScrollState extends State<TextScroll> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_isStale(generation)) return;
       if (_hasDimensions) {
-        _scrollController.jumpTo(_scrollController.position.minScrollExtent);
+        _scrollController.jumpTo(_position.minScrollExtent);
       }
       _running = false;
+      _run();
     });
     _endlessText = null;
   }
@@ -578,7 +552,9 @@ class _TextScrollState extends State<TextScroll> {
   bool _isStale(int generation) => generation != _generation || !mounted;
 
   bool get _hasDimensions =>
-      _scrollController.hasClients && _scrollController.position.haveDimensions;
+      _scrollController.hasClients && _position.haveDimensions;
+
+  ScrollPosition get _position => _scrollController.position;
 }
 
 /// Publishes its own minimum width to [minWidth] before laying out [child].

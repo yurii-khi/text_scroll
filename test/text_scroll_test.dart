@@ -1043,54 +1043,71 @@ void main() {
     });
   });
 
-  for (final (label, build) in <(String, TextScroll Function())>[
-    ('text that fits', () => scroll(content: 'ABC', numberOfReps: 1)),
+  for (final (label, content, wait) in [
+    ('that fits', scroll(content: 'ABC'), second),
     (
-      'zero velocity',
-      () => scroll(
-        numberOfReps: 1,
-        velocity: const Velocity(pixelsPerSecond: Offset.zero),
-      ),
+      'that fits, bouncing',
+      scroll(content: 'ABC', mode: TextScrollMode.bouncing),
+      second,
     ),
     (
-      'a velocity too fast to see',
-      () => scroll(
+      'at zero velocity',
+      scroll(velocity: const Velocity(pixelsPerSecond: Offset.zero)),
+      second,
+    ),
+    (
+      'after its last round',
+      scroll(numberOfReps: 1),
+      const Duration(seconds: 3),
+    ),
+    (
+      'after a round too fast to see',
+      scroll(
         numberOfReps: 1,
         velocity: const Velocity(pixelsPerSecond: Offset(1000000, 0)),
       ),
-    ),
-    (
-      'bouncing text that fits',
-      () => scroll(
-        content: 'ABC',
-        mode: TextScrollMode.bouncing,
-        numberOfReps: 2,
-      ),
+      second,
     ),
   ]) {
-    testWidgets('numberOfReps stops the timer for $label, rebuilt or not', (
+    testWidgets('text $label keeps no timer and no frame going', (
       tester,
     ) async {
-      var ticks = 0;
-      Future<void> mountCounted() => runZoned(
-        () => mount(tester, build()),
+      final timers = <Timer>[];
+      await runZoned(
+        () => mount(tester, content),
         zoneSpecification: ZoneSpecification(
-          createPeriodicTimer: (self, parent, zone, period, tick) =>
-              parent.createPeriodicTimer(zone, period, (timer) {
-                ticks++;
-                tick(timer);
-              }),
+          createTimer: (self, parent, zone, duration, f) {
+            final timer = parent.createTimer(zone, duration, f);
+            timers.add(timer);
+            return timer;
+          },
+          createPeriodicTimer: (self, parent, zone, period, f) {
+            final timer = parent.createPeriodicTimer(zone, period, f);
+            timers.add(timer);
+            return timer;
+          },
         ),
       );
-      await mountCounted();
-      await sample(tester, second);
-      final settled = ticks;
-      await mountCounted();
-      await sample(tester, const Duration(seconds: 5));
+      await sample(tester, wait);
 
-      expect(ticks, settled);
+      expect(timers.where((timer) => timer.isActive), isEmpty);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(offset(tester), 0);
     });
   }
+
+  testWidgets('endless: the next round starts without a rest', (tester) async {
+    const frame = Duration(milliseconds: 10);
+    await mount(tester, scroll());
+    final offsets = <double>[];
+    for (var i = 0; i < 300; i++) {
+      await tester.pump(frame);
+      offsets.add(offset(tester));
+    }
+
+    expect(jumpBacks(offsets), 1);
+    expect(restAfterFirstJumpBack(offsets), lessThanOrEqualTo(2));
+  });
 
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
