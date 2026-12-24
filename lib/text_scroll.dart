@@ -648,6 +648,14 @@ class _RenderMinWidthBox extends RenderProxyBox {
       _single?.max ?? super.computeMaxIntrinsicWidth(height);
 
   @override
+  double computeMinIntrinsicHeight(double width) =>
+      super.computeMinIntrinsicHeight(double.infinity);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      super.computeMaxIntrinsicHeight(double.infinity);
+
+  @override
   void performLayout() {
     child!.layout(constraints, parentUsesSize: true);
     if (child!.size.width < minWidth.value) {

@@ -893,6 +893,16 @@ void main() {
       expect(widths, [30, 200, 60, 30]);
     });
 
+    testWidgets('one line tall in a parent that asks for its height', (
+      tester,
+    ) async {
+      final content = List.filled(8, 'AAAA').join(' ');
+      await mount(tester, IntrinsicHeight(child: scroll(content: content)));
+      await sample(tester, second);
+
+      expect(tester.getSize(find.byType(TextScroll)).height, 10);
+    });
+
     testWidgets('an intrinsic column shrinks back after a sibling shrinks', (
       tester,
     ) async {
