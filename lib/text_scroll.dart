@@ -277,7 +277,7 @@ class TextScroll extends StatefulWidget {
 }
 
 class _TextScrollState extends State<TextScroll> {
-  final _scrollController = ScrollController();
+  final _scrollController = ScrollController(keepScrollOffset: false);
   final _boxMinWidth = ValueNotifier<double>(0);
   final Set<Timer> _waits = {};
   String? _endlessText;

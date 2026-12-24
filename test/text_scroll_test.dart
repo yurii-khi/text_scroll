@@ -640,6 +640,39 @@ void main() {
     );
   });
 
+  testWidgets('does not share a scroll offset with the list around it', (
+    tester,
+  ) async {
+    final list = ScrollController();
+    addTearDown(list.dispose);
+    final bucket = PageStorageBucket();
+    Future<void> mountPage(Widget page) => tester.pumpWidget(
+      MaterialApp(
+        home: PageStorage(
+          bucket: bucket,
+          child: Center(child: SizedBox.square(dimension: 100, child: page)),
+        ),
+      ),
+    );
+    Widget page() => ListView(
+      key: const PageStorageKey('list'),
+      controller: list,
+      children: [
+        const SizedBox(height: 60),
+        scroll(numberOfReps: 1),
+        const SizedBox(height: 500),
+      ],
+    );
+    await mountPage(page());
+    list.jumpTo(40);
+    await sample(tester, const Duration(seconds: 4));
+    await mountPage(const SizedBox());
+    await mountPage(page());
+
+    expect(list.offset, 40);
+    expect(offset(tester), 0);
+  });
+
   testWidgets('selectable text scrolls', (tester) async {
     await mount(tester, scroll(selectable: true));
     final offsets = await sample(tester, const Duration(seconds: 2));
