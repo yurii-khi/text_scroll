@@ -15,13 +15,13 @@ const tick = Duration(milliseconds: 50);
 const second = Duration(seconds: 1);
 const boundaryKey = Key('boundary');
 
-Future<void> mount(WidgetTester tester, Widget widget) {
+Future<void> mount(WidgetTester tester, Widget widget, {double width = 100}) {
   return tester.pumpWidget(
     MaterialApp(
       home: Center(
         child: RepaintBoundary(
           key: boundaryKey,
-          child: SizedBox(width: 100, child: widget),
+          child: SizedBox(width: width, child: widget),
         ),
       ),
     ),
@@ -67,8 +67,11 @@ double offset(WidgetTester tester) => tester
     .controller!
     .offset;
 
-String shown(WidgetTester tester) =>
-    tester.widget<Text>(find.byType(Text)).data!;
+String shown(WidgetTester tester) => tester
+    .widget<Text>(
+      find.descendant(of: find.byType(TextScroll), matching: find.byType(Text)),
+    )
+    .data!;
 
 Future<List<double>> sample(WidgetTester tester, Duration total) async {
   final offsets = <double>[];
@@ -802,6 +805,123 @@ void main() {
       }
 
       expect(widths, [30, 600, 30]);
+    });
+  });
+
+  group('a resize (#40)', () {
+    for (final mode in TextScrollMode.values) {
+      testWidgets('${mode.name}: stops once the text fits, starts once not', (
+        tester,
+      ) async {
+        await mount(tester, scroll(mode: mode));
+        await sample(tester, second);
+        await mount(tester, scroll(mode: mode), width: 300);
+        await tester.pump();
+        expect(shown(tester), text);
+        expect(await sample(tester, second), everyElement(0));
+
+        await mount(tester, scroll(mode: mode));
+        final offsets = await sample(tester, const Duration(seconds: 3));
+        expect(
+          maxOf(offsets),
+          closeTo(mode == TextScrollMode.endless ? 210 : 100, 10),
+        );
+      });
+
+      testWidgets('${mode.name}: new overflow scrolls numberOfReps rounds', (
+        tester,
+      ) async {
+        await mount(tester, scroll(mode: mode, numberOfReps: 1), width: 300);
+        await sample(tester, second);
+        for (var i = 0; i < 2; i++) {
+          await mount(tester, scroll(mode: mode, numberOfReps: 1));
+          final offsets = await sample(tester, const Duration(seconds: 5));
+          expect(
+            offsets.where((o) => o > 50 && o < 56),
+            hasLength(mode == TextScrollMode.endless ? 1 : 2),
+          );
+          expect(offsets.last, 0);
+
+          await mount(tester, scroll(mode: mode, numberOfReps: 1), width: 300);
+          await sample(tester, second);
+          expect(shown(tester), text);
+        }
+      });
+
+      testWidgets('${mode.name}: does not scroll again after numberOfReps', (
+        tester,
+      ) async {
+        await mount(tester, scroll(mode: mode, numberOfReps: 1));
+        await sample(tester, const Duration(seconds: 5));
+        await mount(tester, scroll(mode: mode, numberOfReps: 1), width: 50);
+
+        expect(await sample(tester, second), everyElement(0));
+      });
+    }
+
+    testWidgets('endless: goes on scrolling while the text still overflows', (
+      tester,
+    ) async {
+      await mount(tester, scroll());
+      final offsets = await sample(tester, const Duration(milliseconds: 500));
+      for (final width in [120.0, 199.5, 60.25, 100.0]) {
+        await mount(tester, scroll(), width: width);
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 300)));
+      }
+
+      expect(jumpBacks(offsets), 0);
+      expect(offsets.last, greaterThan(150));
+    });
+
+    testWidgets('bouncing: restarts the round to the new end', (tester) async {
+      await mount(tester, scroll(mode: TextScrollMode.bouncing));
+      await sample(tester, const Duration(milliseconds: 500));
+      await mount(tester, scroll(mode: TextScrollMode.bouncing), width: 150);
+      await tester.pump();
+      expect(offset(tester), 0);
+
+      final offsets = await sample(tester, const Duration(seconds: 3));
+      expect(maxOf(offsets), closeTo(50, 0.5));
+    });
+
+    testWidgets('settles in a table that sizes its columns by the content', (
+      tester,
+    ) async {
+      final content = List.filled(8, 'AAAA').join(' ');
+      final sibling = List.filled(4, 'BBBB').join(' ');
+      Future<void> mountTable(double width) => tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: width,
+              child: Table(
+                defaultColumnWidth: const IntrinsicColumnWidth(),
+                children: [
+                  TableRow(
+                    children: [
+                      scroll(content: content),
+                      Text(sibling, style: style),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final width in [300.0, 500.0, 800.0, 560.0, 500.0, 300.0]) {
+        await mountTable(width);
+        await sample(tester, second);
+        final widths = <double>{};
+        final lengths = <int>{};
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(tick);
+          widths.add(tester.getSize(find.byType(TextScroll)).width);
+          lengths.add(shown(tester).length);
+        }
+        expect(widths, hasLength(1), reason: '$width');
+        expect(lengths, hasLength(1), reason: '$width');
+      }
     });
   });
 

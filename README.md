@@ -74,7 +74,7 @@ TextScroll(
 
 ## Changing parameters
 
-`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, so a new value takes effect at once. A change in color only does not restart. Pauses and timers are cancelled when the widget is disposed.
+`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, so a new value takes effect at once. A change in color only does not restart. When its width changes, it stops once the text fits and starts once it doesn't; a change in text scale is measured anew. Pauses and timers are cancelled when the widget is disposed.
 
 ## See also
 

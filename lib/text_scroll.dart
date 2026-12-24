@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/physics.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -282,7 +282,7 @@ class _TextScrollState extends State<TextScroll> {
   final Set<Timer> _waits = {};
   String? _endlessText;
   double? _originalTextWidth;
-  double? _contentWidth;
+  ScrollMetrics? _measured;
   Timer? _timer;
   bool _running = false;
   int _counter = 0;
@@ -481,8 +481,7 @@ class _TextScrollState extends State<TextScroll> {
 
     if (_endlessText == null) {
       setState(() {
-        _originalTextWidth =
-            position.maxScrollExtent + position.viewportDimension;
+        _originalTextWidth = _contentWidth(position);
         _endlessText =
             widget.text +
             '\u{00A0}' * (widget.intervalSpaces ?? 1) +
@@ -493,9 +492,7 @@ class _TextScrollState extends State<TextScroll> {
     }
 
     final double singleRoundExtent =
-        position.maxScrollExtent +
-        position.viewportDimension -
-        _originalTextWidth!;
+        _contentWidth(position) - _originalTextWidth!;
     final Duration duration = _getDuration(singleRoundExtent);
     if (duration <= Duration.zero) {
       return widget.velocity.pixelsPerSecond.dx <= 0;
@@ -558,31 +555,50 @@ class _TextScrollState extends State<TextScroll> {
 
   bool _onMetricsChanged(ScrollMetricsNotification notification) {
     if (notification.depth != 0) return false;
-    final double? oldContentWidth = _contentWidth;
-    _measure(notification.metrics);
-    if (oldContentWidth != null &&
-        (_contentWidth! - oldContentWidth).abs() > precisionErrorTolerance) {
-      setState(_restart);
-      _scrollController.jumpTo(notification.metrics.minScrollExtent);
+    final ScrollMetrics? before = _measured;
+    final ScrollMetrics now = _measured = notification.metrics;
+    if (before == null) return false;
+
+    final bool overflowed = before.maxScrollExtent > 0;
+    final bool overflows = now.maxScrollExtent > 0;
+    final bool resized = _differ(
+      before.viewportDimension,
+      now.viewportDimension,
+    );
+    final bool remeasure = overflowed
+        ? _differ(_contentWidth(before), _contentWidth(now)) ||
+              resized && _endlessTextFits(now)
+        : overflows;
+    if (remeasure ||
+        overflowed && resized && widget.mode == TextScrollMode.bouncing) {
+      setState(() => _restart(resetRounds: remeasure));
+      _scrollController.jumpTo(now.minScrollExtent);
       _resumeTicking();
     }
     return false;
   }
 
-  void _measure(ScrollMetrics metrics) {
-    _contentWidth = metrics.maxScrollExtent + metrics.viewportDimension;
-  }
+  bool _endlessTextFits(ScrollMetrics metrics) =>
+      _endlessText != null && metrics.viewportDimension >= _originalTextWidth!;
+
+  double _contentWidth(ScrollMetrics metrics) =>
+      metrics.maxScrollExtent + metrics.viewportDimension;
+
+  bool _differ(double a, double b) =>
+      !nearEqual(a, b, Tolerance.defaultTolerance.distance);
 
   void _measureAfterLayout() {
-    _contentWidth = null;
+    _measured = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _hasDimensions) _measure(_scrollController.position);
+      if (mounted && _hasDimensions) {
+        _measured = _scrollController.position.copyWith();
+      }
     });
   }
 
-  void _restart() {
+  void _restart({bool resetRounds = true}) {
     final int generation = ++_generation;
-    _counter = 0;
+    if (resetRounds) _counter = 0;
     _running = true;
     _measureAfterLayout();
     WidgetsBinding.instance.addPostFrameCallback((_) {
