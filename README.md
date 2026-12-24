@@ -68,7 +68,7 @@ TextScroll(
 | `textDirection` | `TextDirection.ltr` | Text direction. Right-to-left text scrolls from left to right. |
 | `selectable` | `false` | Renders a `SelectableText`, so the text can be selected and copied. |
 | `fadedBorder` | `false` | Fades the text out towards the edges. |
-| `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width. |
+| `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
 | `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text. |
 

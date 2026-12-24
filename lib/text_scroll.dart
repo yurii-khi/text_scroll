@@ -336,7 +336,7 @@ class _TextScrollState extends State<TextScroll> {
               widget.fadedBorderWidth != null &&
               widget.fadedBorderWidth! > 0 &&
               widget.fadedBorderWidth! <= 1),
-      'fadedBorderInterval must be between 0 and 1 when fadedBorder is true',
+      'fadedBorderWidth must be above 0 and at most 1 when fadedBorder is true',
     );
 
     final String? semanticsLabel = _endlessText == null ? null : widget.text;
@@ -600,7 +600,7 @@ class _RenderMinWidthSource extends RenderProxyBox {
 
 /// Widens the text to [minWidth]. A parent that sizes itself by its content sees
 /// neither that width nor the second copy of [doubled] text, so scrolling never
-/// changes the layout around it.
+/// widens the layout around it.
 class _MinWidthBox extends SingleChildRenderObjectWidget {
   const _MinWidthBox({
     required this.minWidth,
