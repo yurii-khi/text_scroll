@@ -1,13 +1,14 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:example/main.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:text_scroll/text_scroll.dart';
+
+import 'readme_demo.dart';
 
 const size = Size(420, 330);
 const frameInterval = Duration(milliseconds: 100);
