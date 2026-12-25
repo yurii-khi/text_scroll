@@ -42,6 +42,7 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.singleLine = false,
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +273,20 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Shows every line break in [text] as a space, so the text scrolls as one line.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'First line\nSecond line',
+  ///   singleLine: true,
+  /// )
+  /// ```
+  final bool singleLine;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -316,6 +331,7 @@ class _TextScrollState extends State<TextScroll> {
     TextStyle layoutOf(TextStyle? style) => (style ?? const TextStyle())
         .copyWith(foreground: paint, background: paint);
     if (widget.text != oldWidget.text ||
+        widget.singleLine != oldWidget.singleLine ||
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
@@ -356,7 +372,7 @@ class _TextScrollState extends State<TextScroll> {
         widget.mode == TextScrollMode.endless &&
         widget.velocity.pixelsPerSecond.dx > 0 &&
         (_hasRoundsLeft || _running);
-    final Widget text = _buildText(widget.text);
+    final Widget text = _buildText(_text);
     final Widget content = Directionality(
       key: _contentKey,
       textDirection: widget.textDirection,
@@ -379,9 +395,9 @@ class _TextScrollState extends State<TextScroll> {
               loop: LayoutBuilder(
                 builder: (_, constraints) => constraints.maxWidth > 0
                     ? _buildText(
-                        widget.text +
+                        _text +
                             '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                            widget.text,
+                            _text,
                       )
                     : const SizedBox.shrink(),
               ),
@@ -547,6 +563,10 @@ class _TextScrollState extends State<TextScroll> {
     setState(() => _overflowed = _box.overflows);
     _run();
   }
+
+  String get _text => widget.singleLine
+      ? widget.text.trim().replaceAll(RegExp(r'\s*[\r\n\u2028\u2029]\s*'), ' ')
+      : widget.text;
 
   bool get _hasRoundsLeft {
     final int? maxReps = widget.numberOfReps;
