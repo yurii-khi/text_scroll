@@ -42,6 +42,7 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.fadedBorderExtent,
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +273,21 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Width of the faded border in logical pixels. Replaces [fadedBorderWidth].
+  ///
+  /// Default is `null`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   fadedBorder: true,
+  ///   fadedBorderExtent: 24,
+  /// )
+  /// ```
+  final double? fadedBorderExtent;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -396,9 +412,13 @@ class _TextScrollState extends State<TextScroll> {
         (widget.fadeBorderVisibility == FadeBorderVisibility.always ||
             _overflowed != false);
     if (!fades) return content;
-    return ShaderMask(
-      blendMode: BlendMode.dstOut,
-      shaderCallback: (rect) => _fade.createShader(rect),
+    return ListenableBuilder(
+      listenable: _scrollController,
+      builder: (_, child) => ShaderMask(
+        blendMode: BlendMode.dstOut,
+        shaderCallback: (rect) => _fade(rect.width).createShader(rect),
+        child: child,
+      ),
       child: content,
     );
   }
@@ -407,23 +427,43 @@ class _TextScrollState extends State<TextScroll> {
       ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)
       : Text(text, style: widget.style, textAlign: widget.textAlign);
 
-  LinearGradient get _fade {
-    final bool visible =
-        widget.fadeBorderVisibility == FadeBorderVisibility.always ||
-        _box.overflows;
-    final bool left = visible && widget.fadeBorderSide != FadeBorderSide.right;
-    final bool right = visible && widget.fadeBorderSide != FadeBorderSide.left;
-    final double width = left && right
-        ? min(widget.fadedBorderWidth!, 0.5)
-        : widget.fadedBorderWidth!;
+  LinearGradient _fade(double boxWidth) {
+    final bool left = widget.fadeBorderSide != FadeBorderSide.right;
+    final bool right = widget.fadeBorderSide != FadeBorderSide.left;
+    final double? extent = widget.fadedBorderExtent;
+    final double width = min(
+      extent == null ? widget.fadedBorderWidth! : extent / boxWidth,
+      left && right ? 0.5 : 1,
+    );
+    final (double start, double end) = _fadeStrengths(width * boxWidth);
+    final bool ltr = widget.textDirection == TextDirection.ltr;
+    Color shade(double strength) => Colors.black.withValues(alpha: strength);
     return LinearGradient(
       colors: [
-        left ? Colors.black : Colors.transparent,
+        left ? shade(ltr ? start : end) : Colors.transparent,
         Colors.transparent,
         Colors.transparent,
-        right ? Colors.black : Colors.transparent,
+        right ? shade(ltr ? end : start) : Colors.transparent,
       ],
       stops: [0, left ? width : 0, right ? 1 - width : 1, 1],
+    );
+  }
+
+  /// How strongly the edges at the start and at the end of the text fade, 0 to 1.
+  (double, double) _fadeStrengths(double extent) {
+    if (widget.fadeBorderVisibility == FadeBorderVisibility.always) {
+      return (1, 1);
+    }
+    if (!_box.overflows) return (0, 0);
+    if (widget.fadeBorderVisibility == FadeBorderVisibility.auto) return (1, 1);
+
+    double strength(double hidden) => (hidden / extent).clamp(0, 1);
+    final double untilHome = _box.roundExtent > 0
+        ? _box.roundExtent - _position.pixels
+        : double.infinity;
+    return (
+      strength(min(_position.extentBefore, untilHome)),
+      strength(_position.extentAfter),
     );
   }
 
@@ -791,4 +831,6 @@ enum FadeBorderSide { left, right, both }
 ///
 /// [always] - always show the border, independent of the text length
 /// [auto] - show the border only when the text is wider than the widget
-enum FadeBorderVisibility { always, auto }
+/// [whereHidden] - show the border only on an edge that hides text, so the first
+/// and last letters are clear when the text rests there
+enum FadeBorderVisibility { always, auto, whereHidden }
