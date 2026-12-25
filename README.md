@@ -92,6 +92,7 @@ TextScroll.rich(
 | `rampDuration` | none | Time to reach full speed from a standstill, and to slow down to one. |
 | `keepPositionOnTextChange` | `false` | Goes on from the same place when only `text` changes, instead of restarting. |
 | `singleLine` | `false` | Shows line breaks in the text as spaces. |
+| `quiet` | `false` | Keeps the text's scroll notifications from the widgets around it. |
 
 ## Changing parameters
 
