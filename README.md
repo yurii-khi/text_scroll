@@ -46,6 +46,22 @@ TextScroll(
 )
 ```
 
+With words in different styles:
+
+```dart
+TextScroll.rich(
+  TextSpan(
+    text: 'Now playing: ',
+    children: [
+      TextSpan(
+        text: 'Clair de Lune',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+    ],
+  ),
+)
+```
+
 ## Modes
 
 - `TextScrollMode.endless` (default) scrolls in one direction and loops. The text is followed by a copy of itself, `intervalSpaces` apart, so the loop has no visible jump.

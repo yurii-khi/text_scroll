@@ -45,7 +45,50 @@ class TextScroll extends StatefulWidget {
     this.userScrollWhenDone = false,
     this.rampDuration,
     this.fadedBorderExtent,
-  });
+  }) : textSpan = null;
+
+  /// Scrolls a span tree, e.g. words in different styles or an inline icon.
+  ///
+  /// ### Example:
+  ///
+  /// ```dart
+  /// TextScroll.rich(
+  ///   TextSpan(
+  ///     text: 'Now playing: ',
+  ///     children: [
+  ///       TextSpan(
+  ///         text: 'Clair de Lune',
+  ///         style: TextStyle(fontWeight: FontWeight.bold),
+  ///       ),
+  ///     ],
+  ///   ),
+  /// )
+  /// ```
+  const TextScroll.rich(
+    InlineSpan this.textSpan, {
+    super.key,
+    this.style,
+    this.textAlign,
+    this.textDirection = TextDirection.ltr,
+    this.numberOfReps,
+    this.delayBefore,
+    this.pauseBetween,
+    this.pauseOnBounce,
+    this.mode = TextScrollMode.endless,
+    this.velocity = const Velocity(pixelsPerSecond: Offset(80, 0)),
+    this.selectable = false,
+    this.intervalSpaces,
+    this.fadedBorder = false,
+    this.fadedBorderWidth = 0.2,
+    this.fadeBorderSide = FadeBorderSide.both,
+    this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.userScrollWhenDone = false,
+    this.rampDuration,
+    this.fadedBorderExtent,
+  }) : text = '';
+
+  /// The span tree to scroll in place of [text], see [TextScroll.rich].
+  final InlineSpan? textSpan;
 
   /// The text string, that would be scrolled.
   /// In case text does fit into allocated space, it wouldn't be scrolled
@@ -375,6 +418,7 @@ class _TextScrollState extends State<TextScroll> {
     TextStyle layoutOf(TextStyle? style) => (style ?? const TextStyle())
         .copyWith(foreground: paint, background: paint);
     if (widget.text != oldWidget.text ||
+        widget.textSpan?.toPlainText() != oldWidget.textSpan?.toPlainText() ||
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
@@ -421,7 +465,7 @@ class _TextScrollState extends State<TextScroll> {
         widget.mode == TextScrollMode.endless &&
         widget.velocity.pixelsPerSecond.dx > 0 &&
         (_hasRoundsLeft || _running);
-    final Widget text = _buildText(widget.text);
+    final Widget text = _buildText(_span);
     final Widget content = Directionality(
       key: _contentKey,
       textDirection: widget.textDirection,
@@ -453,9 +497,15 @@ class _TextScrollState extends State<TextScroll> {
                 loop: LayoutBuilder(
                   builder: (_, constraints) => constraints.maxWidth > 0
                       ? _buildText(
-                          widget.text +
-                              '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                              widget.text,
+                          TextSpan(
+                            children: [
+                              _span,
+                              TextSpan(
+                                text: '\u{00A0}' * (widget.intervalSpaces ?? 1),
+                              ),
+                              _span,
+                            ],
+                          ),
                         )
                       : const SizedBox.shrink(),
                 ),
@@ -482,8 +532,10 @@ class _TextScrollState extends State<TextScroll> {
     );
   }
 
-  Widget _buildText(String content) {
-    final Widget text = Text(
+  InlineSpan get _span => widget.textSpan ?? TextSpan(text: widget.text);
+
+  Widget _buildText(InlineSpan content) {
+    final Widget text = Text.rich(
       content,
       style: widget.style,
       textAlign: widget.textAlign,
