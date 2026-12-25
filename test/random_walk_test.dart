@@ -42,9 +42,8 @@ class Scene {
 
   double widthOf(String text) =>
       text.split('\n').map((line) => line.length).reduce(max) *
-          (ownStyle ? 12 : fontSize) *
-          scale +
-      (selectable ? 3 : 0);
+      (ownStyle ? 12 : fontSize) *
+      scale;
 
   double get hidden => widthOf(text) - width;
 
@@ -203,9 +202,6 @@ class Page {
       )
       .text
       .toPlainText();
-
-  String get shownSelectable =>
-      tester.widget<SelectableText>(find.byType(SelectableText)).data!;
 }
 
 Future<void> walk(WidgetTester tester, Random random) async {
@@ -261,11 +257,7 @@ Future<void> walk(WidgetTester tester, Random random) async {
       expect(tester.binding.hasScheduledFrame, isFalse, reason: '$scene');
       expect(page.timers.where((t) => t.isActive), isEmpty, reason: '$scene');
       if (scene.hidden <= 0.5 || scene.numberOfReps != null) {
-        expect(
-          scene.selectable ? page.shownSelectable : page.shown,
-          scene.text,
-          reason: '$scene',
-        );
+        expect(page.shown, scene.text, reason: '$scene');
       }
     },
     zoneSpecification: ZoneSpecification(
