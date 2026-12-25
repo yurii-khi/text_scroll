@@ -1628,6 +1628,161 @@ void main() {
     );
   });
 
+  group('userScroll (#48)', () {
+    TextScroll draggable(TextScrollMode mode, {int? reps}) => TextScroll(
+      text,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      numberOfReps: reps,
+      userScroll: true,
+      resumeDelay: second,
+    );
+
+    for (final mode in TextScrollMode.values) {
+      testWidgets('${mode.name}: a drag moves the text, then it goes on', (
+        tester,
+      ) async {
+        await mount(tester, draggable(mode));
+        await sample(tester, const Duration(milliseconds: 500));
+        final before = offset(tester);
+        await tester.drag(find.byType(TextScroll), const Offset(-40, 0));
+        await tester.pump();
+        final dragged = offset(tester);
+        expect(dragged, greaterThan(before + 15));
+
+        final rest = await sample(tester, const Duration(milliseconds: 900));
+        expect(rest, everyElement(dragged));
+        final offsets = await sample(tester, const Duration(milliseconds: 500));
+        expect(offsets.first, closeTo(dragged, 5));
+        expect(maxOf(offsets), greaterThan(dragged + 10));
+      });
+
+      testWidgets('${mode.name}: a held finger stops the text', (tester) async {
+        await mount(tester, draggable(mode));
+        await sample(tester, const Duration(milliseconds: 500));
+        final before = offset(tester);
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byType(TextScroll)),
+        );
+        expect(
+          await sample(tester, const Duration(seconds: 3)),
+          everyElement(before),
+        );
+        await finger.up();
+        await sample(tester, const Duration(milliseconds: 1300));
+
+        expect(offset(tester), greaterThan(before));
+      });
+
+      testWidgets('${mode.name}: a dragged round still counts', (tester) async {
+        await mount(tester, draggable(mode, reps: 1));
+        await sample(tester, const Duration(milliseconds: 500));
+        await tester.drag(find.byType(TextScroll), const Offset(-40, 0));
+        await sample(tester, const Duration(seconds: 5));
+        expect(offset(tester), 0);
+
+        expect(await sample(tester, second), everyElement(0));
+      });
+    }
+
+    testWidgets('endless: a drag past the round goes on without a jump back', (
+      tester,
+    ) async {
+      await mount(tester, draggable(TextScrollMode.endless));
+      await sample(tester, const Duration(milliseconds: 1800));
+      await tester.drag(find.byType(TextScroll), const Offset(-120, 0));
+      await tester.pump();
+      final dragged = offset(tester);
+      expect(dragged, greaterThan(210));
+      await sample(tester, const Duration(milliseconds: 1500));
+
+      expect(offset(tester), inInclusiveRange(dragged - 210, dragged - 150));
+    });
+
+    testWidgets('leaves no timer running when unmounted before it resumes', (
+      tester,
+    ) async {
+      await mount(tester, draggable(TextScrollMode.endless));
+      await sample(tester, const Duration(milliseconds: 500));
+      await tester.drag(find.byType(TextScroll), const Offset(-40, 0));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('userScroll, other hands', () {
+    TextScroll draggable({bool on = true, int? reps, Duration? pause}) =>
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          numberOfReps: reps,
+          pauseBetween: pause,
+          userScroll: on,
+          resumeDelay: second,
+        );
+
+    testWidgets('a trackpad moves the text, then it goes on', (tester) async {
+      await mount(tester, draggable());
+      await sample(tester, second);
+      final before = offset(tester);
+      final pad = await tester.createGesture(
+        kind: ui.PointerDeviceKind.trackpad,
+      );
+      final at = tester.getCenter(find.byType(TextScroll));
+      await pad.panZoomStart(at);
+      for (var i = 1; i <= 5; i++) {
+        await pad.panZoomUpdate(at, pan: Offset(i * -10, 0));
+        await tester.pump(tick);
+      }
+      final dragged = offset(tester);
+      expect(dragged, greaterThan(before + 15));
+      await pad.panZoomEnd();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(offset(tester), greaterThanOrEqualTo(dragged));
+      await sample(tester, const Duration(milliseconds: 1500));
+
+      expect(offset(tester), isNot(closeTo(0, 20)));
+    });
+
+    testWidgets('removed under a finger', (tester) async {
+      await mount(tester, draggable());
+      await sample(tester, second);
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byType(TextScroll)),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await finger.up();
+    });
+
+    testWidgets('turned off under a finger, the text goes on', (tester) async {
+      await mount(tester, draggable());
+      await sample(tester, second);
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byType(TextScroll)),
+      );
+      await mount(tester, draggable(on: false));
+      await finger.up();
+
+      expect(maxOf(await sample(tester, second)), greaterThan(50));
+    });
+
+    testWidgets('a press in the pause after the last round adds no round', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        draggable(reps: 1, pause: const Duration(seconds: 2)),
+      );
+      await sample(tester, const Duration(milliseconds: 2600));
+      expect(offset(tester), 0);
+      await tester.tap(find.byType(TextScroll));
+
+      expect(await sample(tester, const Duration(seconds: 3)), everyElement(0));
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

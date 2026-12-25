@@ -3,6 +3,7 @@ import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 
 /// TextScroll widget automatically scrolls provided [text] according
@@ -42,6 +43,8 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.userScroll = false,
+    this.resumeDelay = const Duration(seconds: 3),
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +275,29 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Lets the user hold and drag the text at any time. A drag on [selectable] text
+  /// may select instead.
+  /// Scrolling goes on from there [resumeDelay] after the text comes to rest.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   userScroll: true,
+  ///   resumeDelay: Duration(seconds: 1),
+  /// )
+  /// ```
+  final bool userScroll;
+
+  /// Pause between the end of a user's touch and the scroll going on,
+  /// with [userScroll].
+  ///
+  /// Default is 3 seconds.
+  final Duration resumeDelay;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -288,6 +314,8 @@ class _TextScrollState extends State<TextScroll> {
   bool? _overflowed;
   bool _held = false;
   bool _running = false;
+  bool _pressed = false;
+  bool _touched = false;
   bool _returning = false;
   bool _rewind = false;
   int _counter = 0;
@@ -317,6 +345,7 @@ class _TextScrollState extends State<TextScroll> {
         .copyWith(foreground: paint, background: paint);
     if (widget.text != oldWidget.text ||
         widget.mode != oldWidget.mode ||
+        widget.userScroll != oldWidget.userScroll ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
         layoutOf(widget.style).compareTo(layoutOf(oldWidget.style)) ==
@@ -364,26 +393,28 @@ class _TextScrollState extends State<TextScroll> {
         available: _available,
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: _onMetricsChanged,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            physics: const _TextScrollPhysics(),
-            scrollDirection: Axis.horizontal,
-            child: _TextBox(
-              key: _boxKey,
-              available: _available,
-              textDirection: widget.textDirection,
-              loops: loops,
-              text: loops && _overflowed == true
-                  ? SelectionContainer.disabled(child: text)
-                  : text,
-              loop: LayoutBuilder(
-                builder: (_, constraints) => constraints.maxWidth > 0
-                    ? _buildText(
-                        widget.text +
-                            '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                            widget.text,
-                      )
-                    : const SizedBox.shrink(),
+          child: _userScrollable(
+            SingleChildScrollView(
+              controller: _scrollController,
+              physics: widget.userScroll ? null : const _TextScrollPhysics(),
+              scrollDirection: Axis.horizontal,
+              child: _TextBox(
+                key: _boxKey,
+                available: _available,
+                textDirection: widget.textDirection,
+                loops: loops,
+                text: loops && _overflowed == true
+                    ? SelectionContainer.disabled(child: text)
+                    : text,
+                loop: LayoutBuilder(
+                  builder: (_, constraints) => constraints.maxWidth > 0
+                      ? _buildText(
+                          widget.text +
+                              '\u{00A0}' * (widget.intervalSpaces ?? 1) +
+                              widget.text,
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
@@ -407,6 +438,62 @@ class _TextScrollState extends State<TextScroll> {
       ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)
       : Text(text, style: widget.style, textAlign: widget.textAlign);
 
+  Widget _userScrollable(Widget child) {
+    if (!widget.userScroll) return child;
+    return Listener(
+      onPointerDown: (_) => _press(),
+      onPointerPanZoomStart: (_) => _press(),
+      onPointerPanZoomEnd: (_) => _release(),
+      onPointerUp: (_) => _release(),
+      onPointerCancel: (_) => _release(),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.depth != 0) return false;
+          if (notification is UserScrollNotification &&
+              notification.direction != ScrollDirection.idle) {
+            _touch();
+          } else if (notification is ScrollEndNotification) {
+            _goOnLater();
+          }
+          return false;
+        },
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: widget.selectable
+                ? null
+                : PointerDeviceKind.values.toSet(),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  void _press() {
+    _pressed = true;
+    _touch();
+    _scrollController.jumpTo(_position.pixels);
+  }
+
+  void _touch() {
+    _touched = true;
+    _generation++;
+    _pause?.cancel();
+  }
+
+  void _release() {
+    _pressed = false;
+    if (mounted && !_position.isScrollingNotifier.value) _goOnLater();
+  }
+
+  Future<void> _goOnLater() async {
+    if (!_touched || _pressed) return;
+    _touch();
+    final int generation = _generation;
+    await _wait(widget.resumeDelay);
+    if (!_isStale(generation)) _resume();
+  }
+
   LinearGradient get _fade {
     final bool visible =
         widget.fadeBorderVisibility == FadeBorderVisibility.always ||
@@ -428,7 +515,7 @@ class _TextScrollState extends State<TextScroll> {
   }
 
   Future<void> _run() async {
-    if (!mounted || _held || _running || !_canScroll) return;
+    if (!mounted || _held || _touched || _running || !_canScroll) return;
     if (_delay?.isActive ?? false) return;
     _running = true;
     _roundExtent = _box.roundExtent;
@@ -447,6 +534,9 @@ class _TextScrollState extends State<TextScroll> {
   }
 
   Future<void> _animateEndless(int generation) async {
+    if (_position.pixels > _box.roundExtent) {
+      _scrollController.jumpTo(_position.pixels - _box.roundExtent);
+    }
     await _scrollTo(() => _box.roundExtent, generation);
     if (_isStale(generation)) return;
     _scrollController.jumpTo(_position.minScrollExtent);
@@ -536,11 +626,12 @@ class _TextScrollState extends State<TextScroll> {
     _generation++;
     _pause?.cancel();
     _running = false;
+    _touched = false;
     if (!_scrollController.hasClients || !_position.hasContentDimensions) {
       return;
     }
     _scrollController.jumpTo(
-      _rewind || !_canScroll ? _position.minScrollExtent : _position.pixels,
+      _rewind ? _position.minScrollExtent : _position.pixels,
     );
     _rewind = false;
     _textWidth = _box.textWidth;

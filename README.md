@@ -71,6 +71,8 @@ TextScroll(
 | `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
 | `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text. |
+| `userScroll` | `false` | Lets the user hold and drag the text at any time. |
+| `resumeDelay` | 3 s | Pause before the scroll goes on after a touch (`userScroll`). |
 
 ## Changing parameters
 
