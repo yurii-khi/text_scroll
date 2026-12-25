@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:text_scroll/text_scroll.dart';
 
@@ -1507,25 +1509,30 @@ void main() {
     expect(offset(tester), 0);
   });
 
-  testWidgets('selecting everything around it leaves out the hidden text', (
-    tester,
-  ) async {
-    SelectedContent? selected;
-    await mount(
+  for (final (label, reps) in [
+    ('scrolling', null),
+    ('after its last round', 1),
+  ]) {
+    testWidgets('selecting everything around text $label copies it once', (
       tester,
-      SelectionArea(
-        onSelectionChanged: (content) => selected = content,
-        child: scroll(),
-      ),
-    );
-    await sample(tester, second);
-    tester
-        .state<SelectableRegionState>(find.byType(SelectableRegion))
-        .selectAll();
-    await tester.pump();
+    ) async {
+      SelectedContent? selected;
+      await mount(
+        tester,
+        SelectionArea(
+          onSelectionChanged: (content) => selected = content,
+          child: scroll(numberOfReps: reps),
+        ),
+      );
+      await sample(tester, const Duration(seconds: 3));
+      tester
+          .state<SelectableRegionState>(find.byType(SelectableRegion))
+          .selectAll();
+      await tester.pump();
 
-    expect(selected?.plainText, '$text\u00A0$text');
-  });
+      expect(selected?.plainText, text);
+    });
+  }
 
   group('after the last round', () {
     Widget styled(double size, {bool enabled = true, int reps = 1}) =>
@@ -1626,6 +1633,289 @@ void main() {
       maxOf(await sample(tester, const Duration(seconds: 3))),
       closeTo(150, 1),
     );
+  });
+
+  group('a font that loads late', () {
+    Future<void> load(WidgetTester tester, String family, String file) =>
+        tester.runAsync(() async {
+          final font = File(
+            '${Platform.environment['FLUTTER_ROOT']}'
+            '/bin/cache/artifacts/material_fonts/$file',
+          );
+          await (FontLoader(
+            family,
+          )..addFont(font.readAsBytes().then(ByteData.sublistView))).load();
+        });
+
+    for (final mode in TextScrollMode.values) {
+      for (final selectable in [false, true]) {
+        for (final (label, narrowFirst) in [
+          ('wider', true),
+          ('narrower', false),
+        ]) {
+          testWidgets('$label, ${mode.name}, selectable: $selectable', (
+            tester,
+          ) async {
+            const files = ['RobotoCondensed-Light.ttf', 'Roboto-Black.ttf'];
+            final family = 'late $label ${mode.name} $selectable';
+            Future<double> reach() async =>
+                maxOf(await sample(tester, const Duration(seconds: 3)));
+
+            await load(tester, family, files[narrowFirst ? 0 : 1]);
+            await mount(
+              tester,
+              scroll(
+                content: 'Now playing now',
+                textStyle: TextStyle(
+                  fontFamily: family,
+                  fontWeight: narrowFirst ? FontWeight.w900 : FontWeight.w300,
+                  fontSize: 14,
+                  letterSpacing: 0,
+                ),
+                mode: mode,
+                selectable: selectable,
+              ),
+            );
+            expect(await reach(), narrowFirst ? 0 : greaterThan(5));
+
+            await load(tester, family, files[narrowFirst ? 1 : 0]);
+            await sample(tester, second);
+            expect(await reach(), narrowFirst ? greaterThan(5) : 0);
+            expect(
+              tester.getSize(find.byType(TextScroll)).height,
+              lessThan(20),
+            );
+          });
+        }
+      }
+    }
+  });
+
+  for (final mode in TextScrollMode.values) {
+    testWidgets('${mode.name}: grows in height inside IntrinsicHeight', (
+      tester,
+    ) async {
+      final row = IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Expanded(child: scroll(mode: mode))],
+        ),
+      );
+      Widget page(double scale) => MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: row,
+      );
+      await mount(tester, page(1));
+      await sample(tester, second);
+      await mount(tester, page(3));
+      await tester.pump();
+
+      expect(tester.getSize(find.byType(TextScroll)).height, 30);
+    });
+  }
+
+  for (final direction in TextDirection.values) {
+    testWidgets('${direction.name}: a screen reader has the text all round', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await mount(tester, scroll(textDirection: direction, intervalSpaces: 10));
+      for (var i = 0; i < 80; i++) {
+        await tester.pump(tick);
+        expect(
+          find.semantics.byLabel(text).evaluate().single,
+          isSemantics(label: text, isHidden: false),
+          reason: '${offset(tester)}',
+        );
+      }
+      semantics.dispose();
+    });
+  }
+
+  group('a kept-alive row off screen', () {
+    late ScrollController list;
+    late ValueNotifier<TextScroll> row;
+
+    Future<void> pass(WidgetTester tester, Duration duration) async {
+      for (var at = Duration.zero; at < duration; at += tick) {
+        await tester.pump(tick);
+      }
+    }
+
+    Future<void> mountList(WidgetTester tester, TextScroll first) async {
+      list = ScrollController();
+      row = ValueNotifier(first);
+      addTearDown(list.dispose);
+      addTearDown(row.dispose);
+      await mount(
+        tester,
+        SelectionArea(
+          child: SizedBox(
+            height: 100,
+            child: ListView(
+              controller: list,
+              children: [
+                KeepAliveRow(
+                  child: ValueListenableBuilder(
+                    valueListenable: row,
+                    builder: (_, value, _) => value,
+                  ),
+                ),
+                for (var i = 0; i < 40; i++)
+                  SizedBox(height: 100, child: Text('$i')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    for (final (label, before, after) in [
+      ('a last round', scroll(numberOfReps: 1), scroll(numberOfReps: 1)),
+      ('a new mode', scroll(), scroll(mode: TextScrollMode.bouncing)),
+      ('no rounds', scroll(), scroll(numberOfReps: 0)),
+      ('a new text', scroll(), scroll(content: 'ABC')),
+    ]) {
+      testWidgets('$label does not throw in a SelectionArea', (tester) async {
+        await mountList(tester, before);
+        await sample(tester, second);
+        list.jumpTo(3000);
+        await tester.pump();
+        row.value = after;
+        await pass(tester, const Duration(seconds: 3));
+        list.jumpTo(0);
+        await tester.pump();
+        await sample(tester, const Duration(seconds: 3));
+      });
+    }
+
+    testWidgets('holds without a frame and goes on once back', (tester) async {
+      await mountList(tester, scroll(numberOfReps: 1));
+      await sample(tester, second);
+      list.jumpTo(3000);
+      await pass(tester, second);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      list.jumpTo(0);
+      await tester.pump();
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(offsets.first, closeTo(100, 15));
+      expect(maxOf(offsets), closeTo(210, 6));
+    });
+
+    testWidgets('keeps its only round when delayBefore ends there', (
+      tester,
+    ) async {
+      await mountList(tester, scroll(numberOfReps: 1, delayBefore: second));
+      list.jumpTo(3000);
+      await pass(tester, const Duration(seconds: 5));
+      list.jumpTo(0);
+      await tester.pump();
+
+      expect(
+        maxOf(await sample(tester, const Duration(seconds: 3))),
+        closeTo(210, 6),
+      );
+    });
+  });
+
+  group('waits', () {
+    const wait = Duration(seconds: 4);
+    for (final (label, content, start, at) in [
+      ('delayBefore', scroll(delayBefore: wait), Duration.zero, 0.0),
+      (
+        'pauseBetween',
+        scroll(pauseBetween: wait),
+        const Duration(milliseconds: 2100),
+        0.0,
+      ),
+      (
+        'pauseOnBounce',
+        scroll(mode: TextScrollMode.bouncing, pauseOnBounce: wait),
+        second,
+        100.0,
+      ),
+    ]) {
+      testWidgets('$label: a muted TickerMode stops it, the rest follows', (
+        tester,
+      ) async {
+        Widget page({required bool enabled}) =>
+            TickerMode(enabled: enabled, child: content);
+        final timers = await mountTimed(tester, page(enabled: true));
+        await sample(tester, start + const Duration(seconds: 3));
+        expect(offset(tester), at);
+        await mount(tester, page(enabled: false));
+        await sample(tester, const Duration(seconds: 10));
+        expect(timers.where((timer) => timer.isActive), isEmpty);
+        await mount(tester, page(enabled: true));
+
+        await sample(tester, const Duration(milliseconds: 700));
+        expect(offset(tester), at);
+        await sample(tester, const Duration(milliseconds: 700));
+        expect(offset(tester), isNot(at));
+      });
+    }
+
+    testWidgets('delayBefore: no timer behind text that fits', (tester) async {
+      final timers = await mountTimed(
+        tester,
+        scroll(content: 'ABC', delayBefore: const Duration(seconds: 10)),
+      );
+      await sample(tester, second);
+
+      expect(timers.where((timer) => timer.isActive), isEmpty);
+    });
+
+    testWidgets('pauseBetween: ends with the last round taken away', (
+      tester,
+    ) async {
+      TextScroll paused(int reps) =>
+          scroll(numberOfReps: reps, pauseBetween: const Duration(seconds: 10));
+      final timers = await mountTimed(tester, paused(3));
+      await sample(tester, const Duration(seconds: 3));
+      await mount(tester, paused(1));
+      await sample(tester, const Duration(milliseconds: 100));
+
+      expect(timers.where((timer) => timer.isActive), isEmpty);
+      expect(shown(tester), text);
+    });
+
+    testWidgets('pauseOnBounce: once, at the new end of a narrowed box', (
+      tester,
+    ) async {
+      Widget box() => scroll(
+        mode: TextScrollMode.bouncing,
+        pauseOnBounce: const Duration(seconds: 2),
+      );
+      await mount(tester, box());
+      await sample(tester, const Duration(milliseconds: 1500));
+      await mount(tester, box(), width: 50);
+      final offsets = await sample(tester, const Duration(seconds: 4));
+
+      expect(offsets.where((o) => o == 100).length, lessThan(3));
+      expect(offsets.where((o) => o == 150).length, closeTo(40, 3));
+    });
+  });
+
+  testWidgets('text at rest because its round is empty can be selected', (
+    tester,
+  ) async {
+    const lines = 'ABC\nABCDEFGHIJKLMNOPQRST\nABC';
+    SelectedContent? selected;
+    await mount(
+      tester,
+      SelectionArea(
+        onSelectionChanged: (content) => selected = content,
+        child: scroll(content: lines),
+      ),
+    );
+    await sample(tester, second);
+    tester
+        .state<SelectableRegionState>(find.byType(SelectableRegion))
+        .selectAll();
+    await tester.pump();
+
+    expect(selected?.plainText, lines);
   });
 
   group('dispose', () {
