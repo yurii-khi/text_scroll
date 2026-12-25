@@ -91,6 +91,7 @@ TextScroll.rich(
 | `userScrollWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`. |
 | `rampDuration` | none | Time to reach full speed from a standstill, and to slow down to one. |
 | `keepPositionOnTextChange` | `false` | Goes on from the same place when only `text` changes, instead of restarting. |
+| `singleLine` | `false` | Shows line breaks in the text as spaces. |
 
 ## Changing parameters
 

@@ -2165,6 +2165,38 @@ void main() {
     );
   });
 
+  group('singleLine', () {
+    for (final mode in TextScrollMode.values) {
+      testWidgets('${mode.name}: scrolls the lines as one', (tester) async {
+        await mount(
+          tester,
+          TextScroll(
+            'ABCDEFGH\n  IJKLMNOP\r\nQR\n',
+            style: style,
+            velocity: velocity,
+            mode: mode,
+            singleLine: true,
+          ),
+        );
+        expect(tester.getSize(find.byType(TextScroll)).height, 10);
+        final offsets = await sample(tester, const Duration(seconds: 3));
+
+        expect(shown(tester), startsWith('ABCDEFGH IJKLMNOP QR'));
+        expect(
+          maxOf(offsets),
+          closeTo(mode == TextScrollMode.endless ? 210 : 100, 6),
+        );
+      });
+    }
+
+    testWidgets('off by default', (tester) async {
+      await mount(tester, scroll(content: 'ABC\nDEF'));
+
+      expect(shown(tester), 'ABC\nDEF');
+      expect(tester.getSize(find.byType(TextScroll)).height, 20);
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

@@ -46,6 +46,7 @@ class TextScroll extends StatefulWidget {
     this.rampDuration,
     this.fadedBorderExtent,
     this.keepPositionOnTextChange = false,
+    this.singleLine = false,
   }) : textSpan = null;
 
   /// Scrolls a span tree, e.g. words in different styles or an inline icon.
@@ -87,7 +88,8 @@ class TextScroll extends StatefulWidget {
     this.rampDuration,
     this.fadedBorderExtent,
     this.keepPositionOnTextChange = false,
-  }) : text = '';
+  }) : text = '',
+       singleLine = false;
 
   /// The span tree to scroll in place of [text], see [TextScroll.rich].
   final InlineSpan? textSpan;
@@ -387,6 +389,21 @@ class TextScroll extends StatefulWidget {
   /// ```
   final bool keepPositionOnTextChange;
 
+  /// Shows every line break in [text] as a space, so the text scrolls as one line.
+  /// The spans of [TextScroll.rich] are left alone.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'First line\nSecond line',
+  ///   singleLine: true,
+  /// )
+  /// ```
+  final bool singleLine;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -438,6 +455,7 @@ class _TextScrollState extends State<TextScroll> {
         widget.text != oldWidget.text ||
         widget.textSpan?.toPlainText() != oldWidget.textSpan?.toPlainText();
     if (textChanged && !widget.keepPositionOnTextChange ||
+        widget.singleLine != oldWidget.singleLine ||
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
@@ -556,7 +574,7 @@ class _TextScrollState extends State<TextScroll> {
     );
   }
 
-  InlineSpan get _span => widget.textSpan ?? TextSpan(text: widget.text);
+  InlineSpan get _span => widget.textSpan ?? TextSpan(text: _text);
 
   Widget _buildText(InlineSpan content) {
     final Widget text = Text.rich(
@@ -775,6 +793,10 @@ class _TextScrollState extends State<TextScroll> {
   }
 
   bool get _done => !_hasRoundsLeft && !_running;
+
+  String get _text => widget.singleLine
+      ? widget.text.trim().replaceAll(RegExp(r'\s*[\r\n\u2028\u2029]\s*'), ' ')
+      : widget.text;
 
   bool get _hasRoundsLeft {
     final int? maxReps = widget.numberOfReps;
