@@ -1628,6 +1628,96 @@ void main() {
     );
   });
 
+  group('fade in pixels (#36)', () {
+    TextScroll faded({
+      String content = text,
+      TextScrollMode mode = TextScrollMode.bouncing,
+      TextAlign? textAlign,
+      FadeBorderSide side = FadeBorderSide.both,
+    }) => TextScroll(
+      content,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      textAlign: textAlign,
+      delayBefore: second,
+      pauseOnBounce: second,
+      fadedBorder: true,
+      fadedBorderExtent: 20,
+      fadedBorderInset: true,
+      fadeBorderSide: side,
+    );
+
+    for (final width in [100.0, 200.0]) {
+      testWidgets('is as wide in a box of $width', (tester) async {
+        await mount(
+          tester,
+          TextScroll(
+            '$text$text',
+            style: style,
+            fadedBorder: true,
+            fadedBorderExtent: 20,
+          ),
+          width: width,
+        );
+
+        expect(await alphasAt(tester, [0, 10, 22]), [
+          lessThan(16),
+          closeTo(134, 10),
+          255,
+        ]);
+      });
+    }
+
+    testWidgets('the text rests clear of the fade at both ends', (
+      tester,
+    ) async {
+      final inner = find.byType(Text);
+      await mount(tester, faded());
+      expect(
+        tester.getTopLeft(inner).dx -
+            tester.getTopLeft(find.byType(TextScroll)).dx,
+        20,
+      );
+
+      await sample(tester, const Duration(milliseconds: 2800));
+      expect(
+        tester.getTopRight(find.byType(TextScroll)).dx -
+            tester.getTopRight(inner).dx,
+        20,
+      );
+    });
+
+    testWidgets('only a faded side is inset', (tester) async {
+      await mount(tester, faded(side: FadeBorderSide.right));
+
+      expect(
+        tester.getTopLeft(find.byType(Text)),
+        tester.getTopLeft(find.byType(TextScroll)),
+      );
+    });
+
+    testWidgets('text that fits is not inset', (tester) async {
+      await mount(
+        tester,
+        faded(content: 'ABCDEFGHI', textAlign: TextAlign.center),
+      );
+      await sample(tester, const Duration(seconds: 2));
+
+      expect(tester.getSize(find.byType(Text)).width, 100);
+      expect(offset(tester), 0);
+    });
+
+    testWidgets('endless: a round is as long as without the inset', (
+      tester,
+    ) async {
+      await mount(tester, faded(mode: TextScrollMode.endless));
+      final offsets = await sample(tester, const Duration(seconds: 5));
+
+      expect(maxOf(offsets), closeTo(210, 6));
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

@@ -42,6 +42,8 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.fadedBorderExtent,
+    this.fadedBorderInset = false,
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +274,38 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Width of the faded border in logical pixels. Replaces [fadedBorderWidth].
+  ///
+  /// Default is `null`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   fadedBorder: true,
+  ///   fadedBorderExtent: 24,
+  /// )
+  /// ```
+  final double? fadedBorderExtent;
+
+  /// Insets text that doesn't fit by [fadedBorderExtent] on the faded sides, so
+  /// its first and last letters stand clear of the fade when it rests.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   fadedBorder: true,
+  ///   fadedBorderExtent: 24,
+  ///   fadedBorderInset: true,
+  /// )
+  /// ```
+  final bool fadedBorderInset;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -352,6 +386,11 @@ class _TextScrollState extends State<TextScroll> {
       'fadedBorderWidth must be above 0 and at most 1 when fadedBorder is true',
     );
 
+    assert(
+      !widget.fadedBorderInset || widget.fadedBorderExtent != null,
+      'fadedBorderInset needs fadedBorderExtent',
+    );
+
     final bool loops =
         widget.mode == TextScrollMode.endless &&
         widget.velocity.pixelsPerSecond.dx > 0 &&
@@ -371,6 +410,7 @@ class _TextScrollState extends State<TextScroll> {
             child: _TextBox(
               key: _boxKey,
               available: _available,
+              inset: _inset,
               textDirection: widget.textDirection,
               loops: loops,
               text: loops && _overflowed == true
@@ -398,7 +438,7 @@ class _TextScrollState extends State<TextScroll> {
     if (!fades) return content;
     return ShaderMask(
       blendMode: BlendMode.dstOut,
-      shaderCallback: (rect) => _fade.createShader(rect),
+      shaderCallback: (rect) => _fade(rect.width).createShader(rect),
       child: content,
     );
   }
@@ -407,15 +447,26 @@ class _TextScrollState extends State<TextScroll> {
       ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)
       : Text(text, style: widget.style, textAlign: widget.textAlign);
 
-  LinearGradient get _fade {
+  EdgeInsets get _inset {
+    if (!widget.fadedBorder || !widget.fadedBorderInset) return EdgeInsets.zero;
+    final double extent = widget.fadedBorderExtent!;
+    return EdgeInsets.only(
+      left: widget.fadeBorderSide == FadeBorderSide.right ? 0 : extent,
+      right: widget.fadeBorderSide == FadeBorderSide.left ? 0 : extent,
+    );
+  }
+
+  LinearGradient _fade(double boxWidth) {
     final bool visible =
         widget.fadeBorderVisibility == FadeBorderVisibility.always ||
         _box.overflows;
     final bool left = visible && widget.fadeBorderSide != FadeBorderSide.right;
     final bool right = visible && widget.fadeBorderSide != FadeBorderSide.left;
-    final double width = left && right
-        ? min(widget.fadedBorderWidth!, 0.5)
-        : widget.fadedBorderWidth!;
+    final double? extent = widget.fadedBorderExtent;
+    final double width = min(
+      extent == null ? widget.fadedBorderWidth! : extent / boxWidth,
+      left && right ? 0.5 : 1,
+    );
     return LinearGradient(
       colors: [
         left ? Colors.black : Colors.transparent,
@@ -612,7 +663,7 @@ class _RenderAvailableSpace extends RenderProxyBox {
 
 enum _TextSlot { text, loop }
 
-/// Lays out [text], and shows [loop] in its place when the text doesn't fit the
+/// Lays out [text], and adds [inset] to it and shows [loop] in its place when the text doesn't fit the
 /// [available] width and [loops] is set. Both are measured in one layout, so the
 /// numbers always belong to what is on screen. To a parent that sizes itself by
 /// its content only [text] counts, so scrolling never widens the layout around it,
@@ -622,6 +673,7 @@ class _TextBox
   const _TextBox({
     super.key,
     required this.available,
+    required this.inset,
     required this.textDirection,
     required this.loops,
     required this.text,
@@ -629,6 +681,7 @@ class _TextBox
   });
 
   final ValueNotifier<BoxConstraints> available;
+  final EdgeInsets inset;
   final TextDirection textDirection;
   final bool loops;
   final Widget text;
@@ -649,12 +702,13 @@ class _TextBox
 
   @override
   _RenderTextBox createRenderObject(BuildContext context) =>
-      _RenderTextBox(available, textDirection, loops);
+      _RenderTextBox(available, inset, textDirection, loops);
 
   @override
   void updateRenderObject(BuildContext context, _RenderTextBox renderObject) {
     renderObject
       ..textDirection = textDirection
+      ..inset = inset
       ..loops = loops;
   }
 }
@@ -674,7 +728,7 @@ class _TextBoxElement extends SlottedRenderObjectElement<_TextSlot, RenderBox> {
 
 class _RenderTextBox extends RenderBox
     with SlottedContainerRenderObjectMixin<_TextSlot, RenderBox> {
-  _RenderTextBox(this.available, this._textDirection, this._loops);
+  _RenderTextBox(this.available, this._inset, this._textDirection, this._loops);
 
   final ValueNotifier<BoxConstraints> available;
 
@@ -682,6 +736,13 @@ class _RenderTextBox extends RenderBox
   set textDirection(TextDirection value) {
     if (value == _textDirection) return;
     _textDirection = value;
+    markNeedsLayout();
+  }
+
+  EdgeInsets _inset;
+  set inset(EdgeInsets value) {
+    if (value == _inset) return;
+    _inset = value;
     markNeedsLayout();
   }
 
@@ -705,6 +766,8 @@ class _RenderTextBox extends RenderBox
   RenderBox get _loop => childForSlot(_TextSlot.loop)!;
 
   RenderBox get _shown => roundExtent > 0 ? _loop : _text;
+
+  Offset get _shownOffset => (_shown.parentData! as BoxParentData).offset;
 
   @override
   void attach(PipelineOwner owner) {
@@ -753,20 +816,27 @@ class _RenderTextBox extends RenderBox
     );
     final double extent = _loop.size.width - textWidth;
     roundExtent = extent > _tolerance ? extent : 0;
+    final EdgeInsets inset = overflows ? _inset : EdgeInsets.zero;
+    (_loop.parentData! as BoxParentData).offset = inset.topLeft;
     (_text.parentData! as BoxParentData).offset = Offset(
-      _textDirection == TextDirection.rtl ? roundExtent : 0,
+      inset.left + (_textDirection == TextDirection.rtl ? roundExtent : 0),
       0,
     );
-    size = _shown.size;
+    size = inset.inflateSize(_shown.size);
   }
 
   @override
   void paint(PaintingContext context, Offset offset) =>
-      context.paintChild(_shown, offset);
+      context.paintChild(_shown, offset + _shownOffset);
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      _shown.hitTest(result, position: position);
+      result.addWithPaintOffset(
+        offset: _shownOffset,
+        position: position,
+        hitTest: (result, position) =>
+            _shown.hitTest(result, position: position),
+      );
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) => visitor(_text);
