@@ -3,6 +3,7 @@ import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:text_scroll/text_scroll.dart';
 
@@ -14,6 +15,7 @@ class Scene {
   double fontSize = 10;
   double scale = 1;
   bool enabled = true;
+  bool intrinsicHeight = false;
 
   String text = letters;
   TextScrollMode mode = TextScrollMode.endless;
@@ -34,6 +36,7 @@ class Scene {
   bool clearsEdges = false;
   bool respectsMotion = false;
   bool lessMotion = false;
+  TextAlign? textAlign;
 
   late TextScroll child = build();
 
@@ -56,6 +59,7 @@ class Scene {
             delayBefore: delayBefore,
             pauseBetween: pause,
             pauseOnBounce: pause,
+            textAlign: textAlign,
             rampDuration: ramp,
             keepPositionOnTextChange: keepsPosition,
             paused: paused,
@@ -75,6 +79,7 @@ class Scene {
             delayBefore: delayBefore,
             pauseBetween: pause,
             pauseOnBounce: pause,
+            textAlign: textAlign,
             rampDuration: ramp,
             singleLine: singleLine,
             keepPositionOnTextChange: keepsPosition,
@@ -85,7 +90,7 @@ class Scene {
           );
   }
 
-  String get shown => singleLine && !rich ? text.replaceAll('\n', ' ') : text;
+  String get line => singleLine && !rich ? text.replaceAll('\n', ' ') : text;
 
   bool get still => respectsMotion && lessMotion;
 
@@ -94,11 +99,11 @@ class Scene {
       (ownStyle ? 12 : fontSize) *
       scale;
 
-  double get hidden => widthOf(shown) - width;
+  double get hidden => widthOf(line) - width;
 
   double get trip => mode == TextScrollMode.bouncing
       ? hidden
-      : widthOf('$shown\u00A0$shown') - widthOf(shown);
+      : widthOf('$line\u00A0$line') - widthOf(line);
 
   Duration get round {
     final legs = mode == TextScrollMode.bouncing ? 2 : 1;
@@ -108,13 +113,36 @@ class Scene {
         legs;
   }
 
-  bool get scrolls =>
+  bool get moves =>
       !still &&
       width > 0 &&
       hidden > 0.5 &&
       trip > 0.5 &&
       velocity > 0 &&
-      numberOfReps == null;
+      numberOfReps != 0;
+
+  bool get scrolls => moves && numberOfReps == null;
+
+  /// Whether single steps can be told apart at 20 frames a second.
+  bool get isMeasurable =>
+      moves && trip * 20 > velocity * 4 * (ramp == null ? 1 : 5);
+
+  /// What the box shows while the text scrolls, or rests.
+  String shown({required bool scrolling}) =>
+      scrolling && mode == TextScrollMode.endless ? '$line\u00A0$line' : line;
+
+  double heightOf(String text) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(fontSize: ownStyle ? 12 : fontSize),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.linear(scale),
+    )..layout();
+    addTearDown(painter.dispose);
+    return painter.height;
+  }
 
   @override
   String toString() =>
@@ -122,7 +150,8 @@ class Scene {
       'x $scale, own $ownStyle, $mode, reps $numberOfReps, velocity $velocity, '
       'selectable $selectable, fade $fadedBorder, delay $delayBefore, '
       'pause $pause, ramp $ramp, rich $rich, single $singleLine, '
-      'keeps $keepsPosition, drags $drags, quiet $quiet, still $still';
+      'keeps $keepsPosition, drags $drags, quiet $quiet, still $still, '
+      'align $textAlign, intrinsic height $intrinsicHeight';
 }
 
 const second = Duration(seconds: 1);
@@ -157,6 +186,21 @@ class _KeepAliveRowState extends State<KeepAliveRow>
   }
 }
 
+Widget selectable({
+  required bool on,
+  required ValueChanged<SelectedContent?> onChanged,
+  required Widget child,
+}) => on ? SelectionArea(onSelectionChanged: onChanged, child: child) : child;
+
+Widget stretched({required bool on, required Widget child}) => on
+    ? IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Expanded(child: child)],
+        ),
+      )
+    : child;
+
 class Page {
   Page(this.tester);
 
@@ -165,40 +209,48 @@ class Page {
   final changes = ValueNotifier(0);
   final list = ScrollController();
   final timers = <Timer>[];
+  String? selected;
 
-  Future<void> mount() => tester.pumpWidget(
+  Future<void> mount({required bool selectionArea}) => tester.pumpWidget(
     MaterialApp(
-      home: ListView(
-        controller: list,
-        children: [
-          KeepAliveRow(
-            child: ListenableBuilder(
-              listenable: changes,
-              builder: (_, _) => Container(
-                alignment: Alignment.topLeft,
-                padding: const EdgeInsets.only(bottom: 10),
-                child: MediaQuery(
-                  data: MediaQueryData(
-                    textScaler: TextScaler.linear(scene.scale),
-                    disableAnimations: scene.lessMotion,
-                  ),
-                  child: DefaultTextStyle(
-                    style: TextStyle(fontSize: scene.fontSize),
-                    child: TickerMode(
-                      enabled: scene.enabled,
-                      child: SizedBox(
-                        width: scene.width,
-                        height: scene.height,
-                        child: scene.child,
+      home: selectable(
+        on: selectionArea,
+        onChanged: (content) => selected = content?.plainText,
+        child: ListView(
+          controller: list,
+          children: [
+            KeepAliveRow(
+              child: ListenableBuilder(
+                listenable: changes,
+                builder: (_, _) => Container(
+                  alignment: Alignment.topLeft,
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: MediaQuery(
+                    data: MediaQueryData(
+                      disableAnimations: scene.lessMotion,
+                      textScaler: TextScaler.linear(scene.scale),
+                    ),
+                    child: DefaultTextStyle(
+                      style: TextStyle(fontSize: scene.fontSize),
+                      child: TickerMode(
+                        enabled: scene.enabled,
+                        child: SizedBox(
+                          width: scene.width,
+                          height: scene.height,
+                          child: stretched(
+                            on: scene.intrinsicHeight,
+                            child: scene.child,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          for (var i = 0; i < 40; i++) const SizedBox(height: 100),
-        ],
+            for (var i = 0; i < 40; i++) const SizedBox(height: 100),
+          ],
+        ),
       ),
     ),
   );
@@ -244,8 +296,17 @@ class Page {
     changes.value++;
   }
 
+  void show(bool enabled) {
+    scene.enabled = enabled;
+    changes.value++;
+  }
+
+  double get offset => controller.offset;
+
   ScrollController get controller => tester
-      .widget<SingleChildScrollView>(find.byType(SingleChildScrollView))
+      .widget<SingleChildScrollView>(
+        find.byType(SingleChildScrollView, skipOffstage: false),
+      )
       .controller!;
 
   String get shown => tester
@@ -259,22 +320,151 @@ class Page {
       .toPlainText();
 }
 
-Future<void> walk(WidgetTester tester, Random random) async {
+/// The runs of equal offsets that begin and end within [offsets], in frames.
+List<(double, int)> rests(List<double> offsets) {
+  final runs = <(double, int)>[];
+  for (final offset in offsets) {
+    if (runs.isNotEmpty && runs.last.$1 == offset) {
+      runs.last = (offset, runs.last.$2 + 1);
+    } else {
+      runs.add((offset, 1));
+    }
+  }
+  return [
+    for (var i = 1; i < runs.length - 1; i++)
+      if (runs[i].$2 > 1) runs[i],
+  ];
+}
+
+void checkLook(Page page, {required bool scrolling}) {
+  final scene = page.scene;
+  final tester = page.tester;
+  final reason = '$scene';
+  final shown = scene.shown(scrolling: scrolling);
+  expect(page.shown, shown, reason: reason);
+  expect(
+    tester.getSize(find.byType(TextScroll)).height,
+    closeTo(
+      scene.height ??
+          scene.heightOf(scene.intrinsicHeight ? scene.line : shown),
+      1,
+    ),
+    reason: reason,
+  );
+  if (scene.hidden <= 0.5) {
+    expect(
+      tester.getSize(find.byType(RichText)).width,
+      closeTo(scene.width, 0.5),
+      reason: reason,
+    );
+  }
+
+  if (scene.width < 60 || scene.fontSize < 5) return;
+  final nodes = find.semantics.byPredicate((node) {
+    final read = '${node.label}${node.value}';
+    return read.contains(scene.line) && !node.flagsCollection.isHidden;
+  });
+  expect(nodes, findsOne, reason: reason);
+  final node = nodes.evaluate().single;
+  expect('${node.label}${node.value}', scene.line, reason: reason);
+}
+
+/// Checks how fast the text moves, how long it rests and how many rounds it
+/// takes, from a start of its own. None of it changes when the page is hidden for
+/// a while.
+Future<void> checkRounds(Page page, Random random) async {
+  final scene = page.scene;
+  const frame = Duration(milliseconds: 50);
+  final reason = '$scene';
+  final rounds = scene.numberOfReps ?? 2;
+  final offsets = <double>[];
+  final step = scene.velocity / 20;
+  final time = second * 2 + scene.round * (rounds + 1);
+  final frames = time.inMilliseconds ~/ frame.inMilliseconds;
+  final hiddenAt = random.nextInt(frames ~/ 2);
+  for (var i = 0; i < frames; i++) {
+    await page.tester.pump(frame);
+    offsets.add(page.offset);
+    if (i != hiddenAt) continue;
+
+    page.show(false);
+    await page.tester.pump();
+    final held = page.offset;
+    for (var i = 0; i < 3; i++) {
+      await page.tester.pump(second);
+    }
+    expect(page.offset, held, reason: reason);
+    expect(page.timers.where((t) => t.isActive), isEmpty, reason: reason);
+    page.show(true);
+    await page.tester.pump();
+    await page.tester.pump(frame);
+    if (held > step * 2 && held < scene.trip - step * 2) {
+      expect(page.offset, closeTo(held, step * 1.5), reason: reason);
+    }
+  }
+
+  final steps = [
+    for (var i = 1; i < offsets.length; i++)
+      (offsets[i] - offsets[i - 1]).abs(),
+  ].where((s) => s > 0 && s < step * 1.5).toList()..sort();
+  expect(steps.last, closeTo(step, step / 50), reason: reason);
+
+  final pause = scene.pause ?? Duration.zero;
+  final paused = rests(offsets).where((rest) => rest.$2 > 3);
+  if (pause == Duration.zero) {
+    expect(paused, isEmpty, reason: reason);
+  } else {
+    for (final end in [
+      if (rounds > 1) 0.0,
+      if (scene.mode == TextScrollMode.bouncing) scene.trip,
+    ]) {
+      expect(
+        paused.map((rest) => rest.$1),
+        contains(closeTo(end, 0.6)),
+        reason: reason,
+      );
+    }
+    for (final (offset, frames) in paused) {
+      expect(offset, anyOf(0, closeTo(scene.trip, 0.6)), reason: reason);
+      expect(frames, closeTo(pause.inMilliseconds / 50, 2), reason: reason);
+    }
+  }
+
+  final int? reps = scene.numberOfReps;
+  if (reps == null) return;
+  var turns = 0;
+  for (var i = 1; i < offsets.length; i++) {
+    if (offsets[i] == 0 && offsets[i - 1] > 0) turns++;
+  }
+  expect(turns, reps, reason: reason);
+}
+
+Future<void> walk(WidgetTester tester, int seed) async {
+  final random = Random(seed);
+  final extras = Random(~seed);
   final page = Page(tester);
   final scene = page.scene;
   addTearDown(page.list.dispose);
   addTearDown(page.changes.dispose);
+  final selectionArea = extras.nextBool();
+  scene
+    ..intrinsicHeight = extras.nextInt(3) == 0
+    ..textAlign = [null, TextAlign.center, TextAlign.right][extras.nextInt(3)]
+    ..child = scene.build();
   if (random.nextBool()) {
     scene
       ..delayBefore = const Duration(milliseconds: 900)
       ..child = scene.build();
   }
+  final semantics = tester.ensureSemantics();
+  var wasSelectable = false;
 
   await runZoned(
     () async {
-      await page.mount();
+      await page.mount(selectionArea: selectionArea);
       for (var i = 0; i < 12; i++) {
         page.change(random);
+        wasSelectable |= scene.selectable;
         for (var pumps = random.nextInt(3); pumps > 0; pumps--) {
           await tester.pump(
             Duration(milliseconds: [0, 16, 50, 700][random.nextInt(4)]),
@@ -283,10 +473,9 @@ Future<void> walk(WidgetTester tester, Random random) async {
       }
       page.list.jumpTo(0);
       scene
-        ..enabled = true
         ..paused = false
         ..child = scene.build();
-      page.changes.value++;
+      page.show(true);
       for (var i = 0; i < 2; i++) {
         await tester.pump();
         page.list.jumpTo(0);
@@ -298,6 +487,7 @@ Future<void> walk(WidgetTester tester, Random random) async {
         Future<void> sample(Duration duration) async {
           for (var i = 0; i <= duration.inMilliseconds; i += 100) {
             await tester.pump(frame);
+            checkLook(page, scrolling: true);
           }
         }
 
@@ -307,18 +497,31 @@ Future<void> walk(WidgetTester tester, Random random) async {
         controller.addListener(() => reach = max(reach, controller.offset));
         await sample(second + scene.round * 2);
         expect(reach, closeTo(scene.trip, 1), reason: '$scene');
-        return;
+      } else {
+        for (var i = 0; i < 60; i++) {
+          await tester.pump(second);
+        }
+        checkRest(page);
       }
 
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(second);
+      // A Text that replaces a SelectableText in a list is not selected by
+      // Flutter's SelectionArea.
+      if (selectionArea && !wasSelectable) {
+        final region = tester.state<SelectableRegionState>(
+          find.byType(SelectableRegion),
+        );
+        region.selectAll();
+        await tester.pump();
+        expect(page.selected, scene.line, reason: '$scene');
+        region.clearSelection();
       }
-      expect(page.controller.offset, 0, reason: '$scene');
-      expect(tester.binding.hasScheduledFrame, isFalse, reason: '$scene');
-      expect(page.timers.where((t) => t.isActive), isEmpty, reason: '$scene');
-      if (scene.hidden <= 0.5 || scene.numberOfReps != null || scene.still) {
-        expect(page.shown, scene.shown, reason: '$scene');
-      }
+
+      scene.keepsPosition = false;
+      scene.text = texts[(texts.indexOf(scene.text) + 1) % texts.length];
+      scene.child = scene.build();
+      page.changes.value++;
+      if (!scene.isMeasurable) return;
+      await checkRounds(page, extras);
     },
     zoneSpecification: ZoneSpecification(
       createTimer: (self, parent, zone, duration, f) {
@@ -333,10 +536,19 @@ Future<void> walk(WidgetTester tester, Random random) async {
       },
     ),
   );
+  semantics.dispose();
+}
+
+void checkRest(Page page) {
+  final reason = '${page.scene}';
+  expect(page.offset, 0, reason: reason);
+  expect(page.tester.binding.hasScheduledFrame, isFalse, reason: reason);
+  expect(page.timers.where((t) => t.isActive), isEmpty, reason: reason);
+  checkLook(page, scrolling: false);
 }
 
 void main() {
-  for (final seed in [for (var i = 0; i < 200; i++) i]) {
-    testWidgets('random walk $seed', (tester) => walk(tester, Random(seed)));
+  for (var seed = 0; seed < 200; seed++) {
+    testWidgets('random walk $seed', (tester) => walk(tester, seed));
   }
 }
