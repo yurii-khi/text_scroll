@@ -71,6 +71,7 @@ TextScroll(
 | `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
 | `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text. |
+| `quiet` | `false` | Keeps the text's scroll notifications from the widgets around it. |
 
 ## Changing parameters
 

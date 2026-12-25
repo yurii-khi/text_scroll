@@ -1628,6 +1628,36 @@ void main() {
     );
   });
 
+  for (final (quiet, hears) in [(false, isPositive), (true, isZero)]) {
+    testWidgets('quiet: $quiet, a listener around it hears the scroll or not', (
+      tester,
+    ) async {
+      var heard = 0;
+      await mount(
+        tester,
+        NotificationListener<Notification>(
+          onNotification: (notification) {
+            if (notification is ScrollNotification ||
+                notification is ScrollMetricsNotification) {
+              heard++;
+            }
+            return false;
+          },
+          child: TextScroll(
+            text,
+            style: style,
+            velocity: velocity,
+            quiet: quiet,
+          ),
+        ),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(maxOf(offsets), closeTo(210, 6));
+      expect(heard, hears);
+    });
+  }
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

@@ -42,6 +42,7 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.quiet = false,
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +273,21 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Keeps the scroll notifications of the moving text from the widgets around it,
+  /// e.g. from a list that loads more items when it hears one near its end.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   quiet: true,
+  /// )
+  /// ```
+  final bool quiet;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -357,33 +373,39 @@ class _TextScrollState extends State<TextScroll> {
         widget.velocity.pixelsPerSecond.dx > 0 &&
         (_hasRoundsLeft || _running);
     final Widget text = _buildText(widget.text);
-    final Widget content = Directionality(
-      key: _contentKey,
-      textDirection: widget.textDirection,
-      child: _AvailableSpace(
-        available: _available,
-        child: NotificationListener<ScrollMetricsNotification>(
-          onNotification: _onMetricsChanged,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            physics: const _TextScrollPhysics(),
-            scrollDirection: Axis.horizontal,
-            child: _TextBox(
-              key: _boxKey,
-              available: _available,
-              textDirection: widget.textDirection,
-              loops: loops,
-              text: loops && _overflowed == true
-                  ? SelectionContainer.disabled(child: text)
-                  : text,
-              loop: LayoutBuilder(
-                builder: (_, constraints) => constraints.maxWidth > 0
-                    ? _buildText(
-                        widget.text +
-                            '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                            widget.text,
-                      )
-                    : const SizedBox.shrink(),
+    final Widget content = NotificationListener<Notification>(
+      onNotification: (notification) =>
+          widget.quiet &&
+          (notification is ScrollNotification ||
+              notification is ScrollMetricsNotification),
+      child: Directionality(
+        key: _contentKey,
+        textDirection: widget.textDirection,
+        child: _AvailableSpace(
+          available: _available,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetricsChanged,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const _TextScrollPhysics(),
+              scrollDirection: Axis.horizontal,
+              child: _TextBox(
+                key: _boxKey,
+                available: _available,
+                textDirection: widget.textDirection,
+                loops: loops,
+                text: loops && _overflowed == true
+                    ? SelectionContainer.disabled(child: text)
+                    : text,
+                loop: LayoutBuilder(
+                  builder: (_, constraints) => constraints.maxWidth > 0
+                      ? _buildText(
+                          widget.text +
+                              '\u{00A0}' * (widget.intervalSpaces ?? 1) +
+                              widget.text,
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
