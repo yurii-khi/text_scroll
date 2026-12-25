@@ -1,21 +1,27 @@
 ## Unreleased
 * start or stop scrolling when the widget's width changes, on a resize or a rotation (#40)
-* restart when the text scale, a `DefaultTextStyle` or anything else changes the text's width
-* `TextScrollMode.bouncing`: keep scrolling through a resize, to the new end
+* restart when the text scale, a `DefaultTextStyle`, a font that loads late or anything else changes the text's width
+* `TextScrollMode.bouncing`: keep scrolling through a resize, and pause once, at the new end
 * show a single copy of the text after the last round of `numberOfReps`
-* start the next round at once, without a rest of up to 50 ms
+* start every round at once, without a rest of up to 50 ms
 * stop counting rounds of `numberOfReps` while the text fits, and count from zero when it stops fitting
-* hold while `TickerMode` is off, and go on from the same place
+* hold while `TickerMode` is off, delays and pauses included, and go on from the same place
+* hold while a list row is kept alive off screen, so it doesn't use up its rounds there
+* count `delayBefore` from when the text first has to scroll, and keep it when `velocity` changes
 * stand still when at most half a pixel is hidden, or when the widget has no width
+* stand still in endless mode when the copy adds no width, e.g. between two short lines around a long one; bouncing mode scrolls such text
 * stop throwing on a `velocity` close to zero
 * stop scheduling timers and frames while nothing scrolls
-* `selectable: true` no longer doubles text that fits
-* screen readers read the text once
+* `selectable: true` no longer doubles text that fits; in endless mode its selection is lost when the scrolling starts or ends
+* stop throwing in a `SelectionArea`; selecting all copies the text once, and the highlight doesn't show while the text's copy is on screen
+* screen readers read the text once, at any point of a round
 * no longer widen a table column or an `IntrinsicWidth` parent by the text's copy, or add height inside `IntrinsicHeight`
 * stop taking over the scroll offset of a list with the same `PageStorageKey`
 * fix short text keeping the width it had before a change
 * `fadedBorder`: fade the exact `fadedBorderWidth` on each side, at most half of the width when both sides fade
-* `fadedBorder`: work inside parents that ask for intrinsic sizes, and leave text that fits untouched with `FadeBorderVisibility.auto`
+* `fadedBorder`: work inside parents that ask for intrinsic sizes, and leave text that fits untouched after the first frame with `FadeBorderVisibility.auto`
+* scroll with the same physics on every platform
+* widget tests: endless text that doesn't fit is followed by its copy from the first frame on, so look for it with `find.textContaining`, not `find.text`
 
 ## 0.3.0
 * require Dart 3.11 and Flutter 3.41

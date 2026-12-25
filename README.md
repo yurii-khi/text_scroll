@@ -48,7 +48,7 @@ TextScroll(
 
 ## Modes
 
-- `TextScrollMode.endless` (default) scrolls in one direction and loops. The text is followed by a copy of itself, `intervalSpaces` apart, so the loop has no visible jump.
+- `TextScrollMode.endless` (default) scrolls in one direction and loops. The text is followed by a copy of itself, `intervalSpaces` apart, so the loop has no visible jump. Text with line breaks may stand still in this mode: use `bouncing` for it.
 - `TextScrollMode.bouncing` scrolls to the end, then back to the start.
 
 ## Parameters
@@ -74,7 +74,7 @@ TextScroll(
 
 ## Changing parameters
 
-`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, and when anything else changes the text's width, such as the text scale. A change in color only does not restart. When its own width changes, it stops once the text fits and starts once it doesn't. While `TickerMode` is off it holds its place. Pauses and timers are cancelled when the widget is disposed.
+`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, and when anything else changes the text's width, such as the text scale. A change in color only does not restart. When its own width changes, it stops once the text fits and starts once it doesn't. While `TickerMode` is off, or its list row is kept alive off screen, it holds its place. Pauses and timers are cancelled when the widget is disposed.
 
 ## See also
 
