@@ -42,6 +42,7 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.keepPositionOnTextChange = false,
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +273,21 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Lets the text go on from where it is when only [text] changes, instead of
+  /// restarting from the start. For text with a changing value, like a countdown.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'The stream starts in $secondsLeft seconds, stay with us. ',
+  ///   keepPositionOnTextChange: true,
+  /// )
+  /// ```
+  final bool keepPositionOnTextChange;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -315,7 +331,8 @@ class _TextScrollState extends State<TextScroll> {
     final Paint paint = Paint();
     TextStyle layoutOf(TextStyle? style) => (style ?? const TextStyle())
         .copyWith(foreground: paint, background: paint);
-    if (widget.text != oldWidget.text ||
+    final bool textChanged = widget.text != oldWidget.text;
+    if (textChanged && !widget.keepPositionOnTextChange ||
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
@@ -323,7 +340,12 @@ class _TextScrollState extends State<TextScroll> {
             RenderComparison.layout) {
       _reset();
       _resumeAfterLayout();
-    } else if (widget.numberOfReps != oldWidget.numberOfReps) {
+      return;
+    }
+    if (textChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goOnWithNewText());
+    }
+    if (widget.numberOfReps != oldWidget.numberOfReps) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _run());
     }
   }
@@ -424,6 +446,23 @@ class _TextScrollState extends State<TextScroll> {
         right ? Colors.black : Colors.transparent,
       ],
       stops: [0, left ? width : 0, right ? 1 - width : 1, 1],
+    );
+  }
+
+  /// Keeps the place in the round. A jump stops the scroll under way, which then
+  /// goes on to the new end.
+  void _goOnWithNewText() {
+    if (!mounted ||
+        _overflowed != true ||
+        !_box.overflows ||
+        !_differ(_box.textWidth, _textWidth!)) {
+      return;
+    }
+    _textWidth = _box.textWidth;
+    final double round = _roundExtent = _box.roundExtent;
+    final double pixels = _position.pixels;
+    _scrollController.jumpTo(
+      round > 0 && pixels > round ? pixels % round : pixels,
     );
   }
 
