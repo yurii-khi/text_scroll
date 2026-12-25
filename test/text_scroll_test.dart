@@ -131,7 +131,8 @@ String shown(WidgetTester tester) => tester
     .widget<Text>(
       find.descendant(of: find.byType(TextScroll), matching: find.byType(Text)),
     )
-    .data!;
+    .textSpan!
+    .toPlainText();
 
 Future<List<double>> sample(WidgetTester tester, Duration total) async {
   final offsets = <double>[];
@@ -751,7 +752,10 @@ void main() {
     await sample(tester, second);
 
     expect(
-      tester.widget<SelectableText>(find.byType(SelectableText)).data,
+      tester
+          .widget<SelectableText>(find.byType(SelectableText))
+          .textSpan!
+          .toPlainText(),
       'ABC',
     );
   });
@@ -1497,8 +1501,10 @@ void main() {
 
   testWidgets('shows a single copy after the last round', (tester) async {
     await mount(tester, scroll(selectable: true, numberOfReps: 1));
-    String data() =>
-        tester.widget<SelectableText>(find.byType(SelectableText)).data!;
+    String data() => tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .textSpan!
+        .toPlainText();
     await sample(tester, second);
     expect(data(), '$text\u00A0$text');
     await sample(tester, const Duration(seconds: 2));
@@ -1626,6 +1632,97 @@ void main() {
       maxOf(await sample(tester, const Duration(seconds: 3))),
       closeTo(150, 1),
     );
+  });
+
+  group('rich text (#39)', () {
+    InlineSpan title(String name, {double size = 10, Widget? icon}) => TextSpan(
+      text: 'ABCDEFGHIJ',
+      children: [
+        if (icon != null) WidgetSpan(child: icon),
+        TextSpan(
+          text: name,
+          style: TextStyle(fontSize: size),
+        ),
+      ],
+    );
+    TextScroll rich(
+      InlineSpan span, {
+      TextScrollMode mode = TextScrollMode.endless,
+      bool selectable = false,
+      bool fadedBorder = false,
+    }) => TextScroll.rich(
+      span,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      selectable: selectable,
+      fadedBorder: fadedBorder,
+    );
+
+    testWidgets('endless: a round covers the spans at their own sizes', (
+      tester,
+    ) async {
+      await mount(tester, rich(title('KLMNO', size: 20)));
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(shown(tester), 'ABCDEFGHIJKLMNO\u00A0ABCDEFGHIJKLMNO');
+      expect(maxOf(offsets), closeTo(210, 10));
+    });
+
+    testWidgets('bouncing: scrolls an inline widget to the end', (
+      tester,
+    ) async {
+      const icon = SizedBox(width: 50, height: 10);
+      await mount(
+        tester,
+        rich(title('KLMNO', icon: icon), mode: TextScrollMode.bouncing),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(maxOf(offsets), closeTo(100, 0.5));
+    });
+
+    testWidgets('an equal span rebuilt does not disturb the scroll', (
+      tester,
+    ) async {
+      final offsets = <double>[];
+      for (var i = 0; i < 8; i++) {
+        await mount(tester, rich(title('KLMNO')));
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 200)));
+      }
+
+      expect(jumpBacks(offsets), lessThanOrEqualTo(1));
+      expect(maxOf(offsets), greaterThan(120));
+    });
+
+    testWidgets('a new text or size restarts', (tester) async {
+      await mount(tester, rich(title('KLMNO')));
+      for (final span in [title('VWXYZ'), title('VWXYZ', size: 30)]) {
+        await sample(tester, second);
+        expect(offset(tester), greaterThan(50));
+        await mount(tester, rich(span));
+        await tester.pump();
+        expect(offset(tester), 0);
+      }
+    });
+
+    testWidgets('selectable, faded, and read out once', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await mount(
+        tester,
+        rich(title('KLMNO'), selectable: true, fadedBorder: true),
+      );
+      final offsets = await sample(tester, second);
+
+      expect(maxOf(offsets), greaterThan(50));
+      expect(
+        find.semantics.byPredicate(
+          (node) => '${node.label}${node.value}'.contains('ABCDEFGHIJKLMNO'),
+        ),
+        findsOne,
+      );
+      semantics.dispose();
+    });
   });
 
   group('dispose', () {

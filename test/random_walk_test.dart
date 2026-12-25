@@ -204,8 +204,10 @@ class Page {
       .text
       .toPlainText();
 
-  String get shownSelectable =>
-      tester.widget<SelectableText>(find.byType(SelectableText)).data!;
+  String get shownSelectable => tester
+      .widget<SelectableText>(find.byType(SelectableText))
+      .textSpan!
+      .toPlainText();
 }
 
 Future<void> walk(WidgetTester tester, Random random) async {
