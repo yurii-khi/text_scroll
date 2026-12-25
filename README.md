@@ -70,7 +70,8 @@ TextScroll(
 | `fadedBorder` | `false` | Fades the text out towards the edges. |
 | `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
-| `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text. |
+| `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text; `whereHidden` fades only an edge that hides text, so the text is clear where it rests. |
+| `fadedBorderExtent` | none | Width of the fade in pixels, instead of `fadedBorderWidth`. |
 | `userScrollWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`. |
 | `rampDuration` | none | Time to reach full speed from a standstill, and to slow down to one. |
 

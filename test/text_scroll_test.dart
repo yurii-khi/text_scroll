@@ -1844,6 +1844,86 @@ void main() {
     });
   });
 
+  group('fade in pixels (#36)', () {
+    TextScroll faded({
+      TextScrollMode mode = TextScrollMode.bouncing,
+      TextDirection textDirection = TextDirection.ltr,
+      FadeBorderVisibility visibility = FadeBorderVisibility.whereHidden,
+    }) => TextScroll(
+      '$text$text',
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      textDirection: textDirection,
+      delayBefore: second,
+      pauseOnBounce: second,
+      fadedBorder: true,
+      fadedBorderExtent: 20,
+      fadeBorderVisibility: visibility,
+    );
+    const edges = [0, 50, 99];
+    final faint = lessThan(16);
+
+    for (final width in [100.0, 200.0]) {
+      testWidgets('is as wide in a box of $width', (tester) async {
+        await mount(
+          tester,
+          faded(visibility: FadeBorderVisibility.auto),
+          width: width,
+        );
+
+        expect(await alphasAt(tester, [0, 10, 22]), [
+          faint,
+          closeTo(134, 10),
+          255,
+        ]);
+      });
+    }
+
+    testWidgets('whereHidden: clear where the text rests', (tester) async {
+      await mount(tester, faded());
+      expect(await alphasAt(tester, edges), [255, 255, faint]);
+
+      await sample(tester, const Duration(milliseconds: 1150));
+      expect(await alphasAt(tester, edges), [
+        inExclusiveRange(16, 250),
+        255,
+        faint,
+      ]);
+      await sample(tester, second);
+      expect(await alphasAt(tester, edges), [faint, 255, faint]);
+
+      await sample(tester, const Duration(milliseconds: 2500));
+      expect(offset(tester), 300);
+      expect(await alphasAt(tester, edges), [faint, 255, 255]);
+    });
+
+    testWidgets('whereHidden: rtl is clear on the right at the start', (
+      tester,
+    ) async {
+      await mount(tester, faded(textDirection: TextDirection.rtl));
+
+      expect(await alphasAt(tester, edges), [faint, 255, 255]);
+    });
+
+    testWidgets('whereHidden: endless clears before it jumps back', (
+      tester,
+    ) async {
+      await mount(tester, faded(mode: TextScrollMode.endless));
+      await tester.pump(const Duration(milliseconds: 1000));
+      await sample(tester, const Duration(milliseconds: 2000));
+      expect(await alphasAt(tester, edges), [faint, 255, faint]);
+      while (offset(tester) < 399) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      while (offset(tester) < 408) {
+        await tester.pump(const Duration(milliseconds: 5));
+      }
+
+      expect((await alphasAt(tester, [2])).single, greaterThan(200));
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,
