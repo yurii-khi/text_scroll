@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -41,6 +42,7 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.userScrollWhenDone = false,
   });
 
   /// The text string, that would be scrolled.
@@ -273,6 +275,23 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Lets the user drag the text once [numberOfReps] rounds are done. A drag on
+  /// [selectable] text may select instead.
+  /// The text is then shown once, and stays where the user leaves it.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   numberOfReps: 2,
+  ///   userScrollWhenDone: true,
+  /// )
+  /// ```
+  final bool userScrollWhenDone;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -327,6 +346,12 @@ class _TextScrollState extends State<TextScroll> {
             RenderComparison.layout) {
       _reset();
       _resumeAfterLayout();
+    } else if (widget.userScrollWhenDone &&
+        _hasRoundsLeft &&
+        oldWidget.numberOfReps != null &&
+        _counter >= oldWidget.numberOfReps!) {
+      _rewind = true;
+      _resumeAfterLayout();
     } else if (widget.numberOfReps != oldWidget.numberOfReps) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _run());
     }
@@ -369,12 +394,17 @@ class _TextScrollState extends State<TextScroll> {
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: _onMetricsChanged,
           child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: false),
+            behavior: ScrollConfiguration.of(context).copyWith(
+              scrollbars: false,
+              dragDevices: widget.selectable
+                  ? null
+                  : PointerDeviceKind.values.toSet(),
+            ),
             child: SingleChildScrollView(
               controller: _scrollController,
-              physics: const _TextScrollPhysics(),
+              physics: _done && widget.userScrollWhenDone
+                  ? null
+                  : const _TextScrollPhysics(),
               scrollDirection: Axis.horizontal,
               child: _TextBox(
                 key: _boxKey,
@@ -553,13 +583,17 @@ class _TextScrollState extends State<TextScroll> {
       return;
     }
     _scrollController.jumpTo(
-      _rewind || !_canScroll ? _position.minScrollExtent : _position.pixels,
+      _rewind || !_canScroll && !(_done && widget.userScrollWhenDone)
+          ? _position.minScrollExtent
+          : _position.pixels,
     );
     _rewind = false;
     _textWidth = _box.textWidth;
     setState(() => _overflowed = _box.overflows);
     _run();
   }
+
+  bool get _done => !_hasRoundsLeft && !_running;
 
   bool get _hasRoundsLeft {
     final int? maxReps = widget.numberOfReps;
