@@ -1628,6 +1628,83 @@ void main() {
     );
   });
 
+  group('rampDuration (#42)', () {
+    TextScroll ramped(
+      TextScrollMode mode, {
+      Duration ramp = second,
+      Duration? pause,
+      int? reps,
+    }) => TextScroll(
+      text,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      numberOfReps: reps,
+      pauseBetween: pause,
+      rampDuration: ramp,
+    );
+
+    List<double> steps(List<double> offsets) => [
+      for (var i = 1; i < offsets.length; i++) offsets[i] - offsets[i - 1],
+    ];
+
+    testWidgets('endless: speeds up once, then keeps full speed', (
+      tester,
+    ) async {
+      await mount(tester, ramped(TextScrollMode.endless));
+      final offsets = await sample(tester, const Duration(seconds: 6));
+      final moves = steps(offsets).where((s) => s > 0).toList();
+
+      expect(moves.first, lessThan(1));
+      expect(moves[10], closeTo(2.5, 0.6));
+      expect(
+        moves.skip(21).where((s) => (s - 5).abs() > 0.3),
+        hasLength(lessThan(4)),
+      );
+    });
+
+    testWidgets('endless: slows down before a pause', (tester) async {
+      await mount(tester, ramped(TextScrollMode.endless, pause: second));
+      final offsets = await sample(tester, const Duration(seconds: 4));
+      final top = offsets.indexOf(maxOf(offsets));
+
+      expect(offsets[top], closeTo(210, 1));
+      expect(offsets[top] - offsets[top - 1], lessThan(1));
+    });
+
+    testWidgets('bouncing: eases at both ends', (tester) async {
+      await mount(
+        tester,
+        ramped(
+          TextScrollMode.bouncing,
+          ramp: const Duration(milliseconds: 400),
+        ),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 2));
+      final top = offsets.indexOf(maxOf(offsets));
+
+      expect(offsets[top], closeTo(100, 0.5));
+      expect(offsets[top] - offsets[top - 2], lessThan(3));
+      expect(steps(offsets).reduce(max), closeTo(5, 0.1));
+    });
+
+    testWidgets('a trip shorter than its ramps still arrives', (tester) async {
+      await mount(
+        tester,
+        ramped(
+          TextScrollMode.bouncing,
+          ramp: const Duration(seconds: 10),
+          reps: 1,
+        ),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 5));
+
+      expect(maxOf(offsets), closeTo(100, 0.5));
+      expect(steps(offsets).reduce(max), lessThanOrEqualTo(5.1));
+      expect(offsets.last, 0);
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,
