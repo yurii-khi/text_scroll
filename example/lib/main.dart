@@ -7,6 +7,38 @@ const _slow = Velocity(pixelsPerSecond: Offset(50, 0));
 const _second = Duration(seconds: 1);
 
 final Map<String, List<(String options, Widget sample)>> _catalog = {
+  'All together': [
+    (
+      'two rounds, eased, then drag it',
+      const TextScroll.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: 'Now playing  ',
+              style: TextStyle(color: Color(0xFFC2410C)),
+            ),
+            TextSpan(
+              text: 'Clair de Lune',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            TextSpan(text: ', from the Suite bergamasque by Claude Debussy'),
+          ],
+        ),
+        mode: TextScrollMode.bouncing,
+        velocity: _slow,
+        numberOfReps: 2,
+        delayBefore: _second,
+        pauseBetween: _second,
+        pauseOnBounce: _second,
+        rampDuration: Duration(milliseconds: 600),
+        fadedBorder: true,
+        fadedBorderPixels: 32,
+        fadeBorderVisibility: FadeBorderVisibility.whereHidden,
+        draggableWhenDone: true,
+        respectReducedMotion: true,
+      ),
+    ),
+  ],
   'Mode': [
     ('mode: endless', const TextScroll(_long)),
     ('mode: bouncing', const TextScroll(_long, mode: TextScrollMode.bouncing)),
@@ -34,8 +66,48 @@ final Map<String, List<(String options, Widget sample)>> _catalog = {
       ),
     ),
     ('numberOfReps: 2', const TextScroll(_long, numberOfReps: 2)),
+    (
+      'draggableWhenDone: true',
+      const TextScroll(_long, numberOfReps: 1, draggableWhenDone: true),
+    ),
+    (
+      'rampDuration: 600 ms',
+      const TextScroll(
+        _long,
+        mode: TextScrollMode.bouncing,
+        pauseBetween: _second,
+        pauseOnBounce: _second,
+        rampDuration: Duration(milliseconds: 600),
+      ),
+    ),
+    (
+      'respectReducedMotion: true',
+      const TextScroll(_long, respectReducedMotion: true),
+    ),
   ],
   'Text': [
+    (
+      'TextScroll.rich',
+      const TextScroll.rich(
+        TextSpan(
+          text: 'The quick ',
+          children: [
+            TextSpan(
+              text: 'brown fox',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            TextSpan(text: ' jumps over the lazy dog near the river. '),
+          ],
+        ),
+      ),
+    ),
+    (
+      'singleLine: true',
+      const TextScroll(
+        'The quick brown fox\njumps over the lazy dog\nnear the river. ',
+        singleLine: true,
+      ),
+    ),
     ('intervalSpaces: 20', const TextScroll(_long, intervalSpaces: 20)),
     (
       'style: bold, 22',
@@ -81,6 +153,27 @@ final Map<String, List<(String options, Widget sample)>> _catalog = {
       ),
     ),
     (
+      'fadedBorderPixels: 32',
+      const TextScroll(
+        _long,
+        velocity: _slow,
+        fadedBorder: true,
+        fadedBorderPixels: 32,
+      ),
+    ),
+    (
+      'fadeBorderVisibility: whereHidden',
+      const TextScroll(
+        _long,
+        mode: TextScrollMode.bouncing,
+        velocity: _slow,
+        pauseBetween: _second,
+        pauseOnBounce: _second,
+        fadedBorder: true,
+        fadeBorderVisibility: FadeBorderVisibility.whereHidden,
+      ),
+    ),
+    (
       'fadeBorderVisibility: always',
       const TextScroll(
         'Short text',
@@ -92,6 +185,8 @@ final Map<String, List<(String options, Widget sample)>> _catalog = {
   'Changes at run time': [
     ('drag to resize', const _Resizable()),
     ('tap for a new text', const _NextText()),
+    ('paused: tap to hold', const _Pausable()),
+    ('keepPositionOnTextChange: true', const _Countdown()),
   ],
 };
 
@@ -276,6 +371,54 @@ class _NextTextState extends State<_NextText> {
           icon: const Icon(Icons.skip_next),
         ),
       ],
+    );
+  }
+}
+
+class _Pausable extends StatefulWidget {
+  const _Pausable();
+
+  @override
+  State<_Pausable> createState() => _PausableState();
+}
+
+class _PausableState extends State<_Pausable> {
+  bool _paused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: TextScroll(_long, paused: _paused)),
+        IconButton(
+          tooltip: _paused ? 'Go on' : 'Hold',
+          onPressed: () => setState(() => _paused = !_paused),
+          icon: Icon(_paused ? Icons.play_arrow : Icons.pause),
+        ),
+      ],
+    );
+  }
+}
+
+class _Countdown extends StatefulWidget {
+  const _Countdown();
+
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  final _seconds = Stream.periodic(_second, (tick) => 89 - tick % 80);
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder(
+      stream: _seconds,
+      initialData: 90,
+      builder: (_, seconds) => TextScroll(
+        'The stream starts in ${seconds.data} seconds, stay with us. ',
+        keepPositionOnTextChange: true,
+      ),
     );
   }
 }

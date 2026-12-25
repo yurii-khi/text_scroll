@@ -1,4 +1,14 @@
 ## Unreleased
+* add `TextScroll.rich` for spans in different styles (#39)
+* add `rampDuration` for a smooth start and stop (#42)
+* add `draggableWhenDone`: drag the text after its last round (#48)
+* add `fadedBorderPixels`, and `FadeBorderVisibility.whereHidden` to fade only an edge that hides text (#36)
+* add `keepPositionOnTextChange` for text with a changing value (#37)
+* add `singleLine` to show line breaks as spaces
+* add `paused` and `respectReducedMotion`
+* add `absorbScrollNotifications` to keep the text's scroll notifications from the widgets around it
+* `selectable: true` no longer needs Material, and no longer shows handles or a copy menu on touch screens: put a `SelectionArea` around the widget for those
+* never show a scrollbar (#35)
 * start or stop scrolling when the widget's width changes, on a resize or a rotation (#40)
 * restart when the text scale, a `DefaultTextStyle` or anything else changes the text's width
 * `TextScrollMode.bouncing`: keep scrolling through a resize, to the new end

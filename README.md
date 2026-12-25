@@ -12,6 +12,8 @@
 - `style`, `textAlign` and right-to-left text
 - selectable text
 - faded edges
+- text spans in their own styles, with `TextScroll.rich`
+- a smooth start and stop, a pause, and respect for reduced motion
 
 ## Installation
 
@@ -82,19 +84,19 @@ TextScroll.rich(
 | `style` | none | The text's `TextStyle`. |
 | `textAlign` | none | Alignment when the text fits. |
 | `textDirection` | `TextDirection.ltr` | Text direction. Right-to-left text scrolls from left to right. |
-| `selectable` | `false` | Renders a `SelectableText`, so the text can be selected and copied. |
+| `selectable` | `false` | Lets the user select the text with a mouse or a long press, and copy it with the keyboard. For handles and a copy menu on touch screens, put a `SelectionArea` around the widget instead. |
 | `fadedBorder` | `false` | Fades the text out towards the edges. |
 | `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
 | `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text; `whereHidden` fades only an edge that hides text, so the text is clear where it rests. |
 | `fadedBorderPixels` | none | Width of the fade in pixels, instead of `fadedBorderWidth`. |
-| `draggableWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`. |
+| `draggableWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`, or at once under `respectReducedMotion`. |
 | `rampDuration` | none | Time to reach full speed from a standstill, and to slow down to one. |
 | `keepPositionOnTextChange` | `false` | Goes on from the same place when only `text` changes, instead of restarting. |
-| `singleLine` | `false` | Shows line breaks in the text as spaces. |
+| `singleLine` | `false` | Shows line breaks in `text` as spaces. |
 | `absorbScrollNotifications` | `false` | Keeps the text's scroll notifications from the widgets around it. |
 | `paused` | `false` | Holds the text where it is, until set back to `false`. |
-| `respectReducedMotion` | `false` | Doesn't scroll while the system asks for less motion. |
+| `respectReducedMotion` | `false` | Shows the text at its start and doesn't scroll while the system asks for less motion. |
 
 ## Changing parameters
 
