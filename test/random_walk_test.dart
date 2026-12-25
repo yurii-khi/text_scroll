@@ -416,12 +416,14 @@ Future<void> walk(
       ..child = scene.build();
   }
   final semantics = tester.ensureSemantics();
+  var wasSelectable = false;
 
   await runZoned(
     () async {
       await page.mount(selectionArea: selectionArea);
       for (var i = 0; i < 12; i++) {
         page.change(random);
+        wasSelectable |= scene.selectable;
         for (var pumps = random.nextInt(3); pumps > 0; pumps--) {
           await tester.pump(
             Duration(milliseconds: [0, 16, 50, 700][random.nextInt(4)]),
@@ -456,7 +458,9 @@ Future<void> walk(
         checkRest(page);
       }
 
-      if (selectionArea && !scene.selectable) {
+      // A Text that replaces a SelectableText in a list is not selected by
+      // Flutter's SelectionArea.
+      if (selectionArea && !wasSelectable) {
         final region = tester.state<SelectableRegionState>(
           find.byType(SelectableRegion),
         );
