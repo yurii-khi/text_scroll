@@ -42,6 +42,8 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.paused = false,
+    this.respectReducedMotion = false,
   });
 
   /// The text string, that would be scrolled.
@@ -272,11 +274,39 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Holds the text where it is. Set back to `false`, it goes on from there.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   paused: _paused,
+  /// )
+  /// ```
+  final bool paused;
+
+  /// Doesn't scroll while the system asks for less motion.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   respectReducedMotion: true,
+  /// )
+  /// ```
+  final bool respectReducedMotion;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
 
-class _TextScrollState extends State<TextScroll> {
+class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
   final _contentKey = GlobalKey();
   final _boxKey = GlobalKey();
   final _available = ValueNotifier(const BoxConstraints());
@@ -296,6 +326,7 @@ class _TextScrollState extends State<TextScroll> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final Duration? delay = widget.delayBefore;
     if (delay != null) _delay = Timer(delay, _run);
   }
@@ -303,7 +334,24 @@ class _TextScrollState extends State<TextScroll> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool held = !TickerMode.valuesOf(context).enabled;
+    _updateHold();
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    _updateHold();
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _updateHold() {
+    final bool held =
+        !TickerMode.valuesOf(context).enabled ||
+        widget.paused ||
+        widget.respectReducedMotion &&
+            (MediaQuery.disableAnimationsOf(context) ||
+                View.of(
+                  context,
+                ).platformDispatcher.accessibilityFeatures.reduceMotion);
     if (held == _held) return;
     _held = held;
     _resumeAfterLayout();
@@ -312,6 +360,7 @@ class _TextScrollState extends State<TextScroll> {
   @override
   void didUpdateWidget(covariant TextScroll oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _updateHold();
     final Paint paint = Paint();
     TextStyle layoutOf(TextStyle? style) => (style ?? const TextStyle())
         .copyWith(foreground: paint, background: paint);
@@ -330,6 +379,7 @@ class _TextScrollState extends State<TextScroll> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _delay?.cancel();
     _pause?.cancel();
     _scrollController.dispose();
