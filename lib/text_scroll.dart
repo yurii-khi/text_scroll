@@ -4,6 +4,7 @@ import 'dart:math';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 /// TextScroll widget automatically scrolls provided [text] according
 /// to custom settings, in order to achieve 'marquee' text effect.
@@ -281,6 +282,7 @@ class _TextScrollState extends State<TextScroll> {
   final _boxKey = GlobalKey();
   final _available = ValueNotifier(const BoxConstraints());
   final _scrollController = ScrollController(keepScrollOffset: false);
+  TextSelection _selection = const TextSelection.collapsed(offset: 0);
   Timer? _delay;
   Timer? _pause;
   double? _textWidth;
@@ -378,10 +380,15 @@ class _TextScrollState extends State<TextScroll> {
                   : text,
               loop: LayoutBuilder(
                 builder: (_, constraints) => constraints.maxWidth > 0
-                    ? _buildText(
-                        widget.text +
-                            '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                            widget.text,
+                    ? Actions(
+                        actions: {
+                          CopySelectionTextIntent: _CopyOnceAction(this),
+                        },
+                        child: _buildText(
+                          widget.text +
+                              '\u{00A0}' * (widget.intervalSpaces ?? 1) +
+                              widget.text,
+                        ),
                       )
                     : const SizedBox.shrink(),
               ),
@@ -404,8 +411,37 @@ class _TextScrollState extends State<TextScroll> {
   }
 
   Widget _buildText(String text) => widget.selectable
-      ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)
+      ? SelectableText(
+          text,
+          style: widget.style,
+          textAlign: widget.textAlign,
+          onSelectionChanged: (selection, _) => _selection = selection,
+          contextMenuBuilder: _buildContextMenu,
+        )
       : Text(text, style: widget.style, textAlign: widget.textAlign);
+
+  bool get _selectsBothCopies =>
+      _selection.end - _selection.start > widget.text.length;
+
+  void _copyOnce() => Clipboard.setData(ClipboardData(text: widget.text));
+
+  Widget _buildContextMenu(BuildContext context, EditableTextState state) {
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: state.contextMenuAnchors,
+      buttonItems: [
+        for (final item in state.contextMenuButtonItems)
+          if (item.type == ContextMenuButtonType.copy && _selectsBothCopies)
+            item.copyWith(
+              onPressed: () {
+                _copyOnce();
+                state.hideToolbar();
+              },
+            )
+          else
+            item,
+      ],
+    );
+  }
 
   LinearGradient get _fade {
     final bool visible =
@@ -567,6 +603,20 @@ class _TextScrollState extends State<TextScroll> {
 
   _RenderTextBox get _box =>
       _boxKey.currentContext!.findRenderObject()! as _RenderTextBox;
+}
+
+/// Copies the text once when the selection reaches over both copies of it.
+class _CopyOnceAction extends Action<CopySelectionTextIntent> {
+  _CopyOnceAction(this.state);
+
+  final _TextScrollState state;
+
+  @override
+  Object? invoke(CopySelectionTextIntent intent) {
+    if (!state._selectsBothCopies) return callingAction?.invoke(intent);
+    state._copyOnce();
+    return null;
+  }
 }
 
 /// The hidden width, in logical pixels, that is not worth scrolling for.

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:text_scroll/text_scroll.dart';
 
@@ -1626,6 +1627,69 @@ void main() {
       maxOf(await sample(tester, const Duration(seconds: 3))),
       closeTo(150, 1),
     );
+  });
+
+  group('selecting all of doubled text copies it once', () {
+    late List<String> copied;
+
+    Future<void> mountDoubled(WidgetTester tester) async {
+      copied = [];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      await mount(
+        tester,
+        scroll(selectable: true, delayBefore: const Duration(hours: 1)),
+      );
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        '$text\u00A0$text',
+      );
+    }
+
+    testWidgets('with the keyboard', (tester) async {
+      await mountDoubled(tester);
+      await tester.tapAt(
+        tester.getTopLeft(find.byType(TextScroll)) + const Offset(20, 5),
+      );
+      await tester.pump(second);
+      for (final key in [LogicalKeyboardKey.keyA, LogicalKeyboardKey.keyC]) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+      }
+
+      expect(copied, [text]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('with the menu, and a part of it as it is', (tester) async {
+      await mountDoubled(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      for (final (from, to) in [(0, 41), (18, 23)]) {
+        await tester.longPress(find.byType(SelectableText));
+        await tester.pump(second);
+        state.userUpdateTextEditingValue(
+          state.textEditingValue.copyWith(
+            selection: TextSelection(baseOffset: from, extentOffset: to),
+          ),
+          SelectionChangedCause.drag,
+        );
+        await tester.pump();
+        state.showToolbar();
+        await tester.pump(second);
+        await tester.tap(find.text('Copy'));
+        await tester.pump(second);
+      }
+
+      expect(copied, [text, 'ST\u00A0AB']);
+    });
   });
 
   group('dispose', () {
