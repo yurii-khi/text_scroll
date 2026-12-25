@@ -42,6 +42,7 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.keepLines = false,
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +273,21 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Scrolls [text] with line breaks as one block, its copy beside it, instead of
+  /// joining the last line to the first in [TextScrollMode.endless].
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'First line, a long one\nSecond line, just as long',
+  ///   keepLines: true,
+  /// )
+  /// ```
+  final bool keepLines;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -319,6 +335,7 @@ class _TextScrollState extends State<TextScroll> {
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
+        widget.keepLines != oldWidget.keepLines ||
         layoutOf(widget.style).compareTo(layoutOf(oldWidget.style)) ==
             RenderComparison.layout) {
       _reset();
@@ -378,11 +395,7 @@ class _TextScrollState extends State<TextScroll> {
                   : text,
               loop: LayoutBuilder(
                 builder: (_, constraints) => constraints.maxWidth > 0
-                    ? _buildText(
-                        widget.text +
-                            '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                            widget.text,
-                      )
+                    ? _buildLoop()
                     : const SizedBox.shrink(),
               ),
             ),
@@ -400,6 +413,21 @@ class _TextScrollState extends State<TextScroll> {
       blendMode: BlendMode.dstOut,
       shaderCallback: (rect) => _fade.createShader(rect),
       child: content,
+    );
+  }
+
+  Widget _buildLoop() {
+    final String gap = '\u{00A0}' * (widget.intervalSpaces ?? 1);
+    if (!widget.keepLines) {
+      return _buildText(widget.text + gap + widget.text);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildText(widget.text),
+        _buildText(gap),
+        _buildText(widget.text),
+      ],
     );
   }
 

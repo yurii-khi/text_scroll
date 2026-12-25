@@ -1628,6 +1628,64 @@ void main() {
     );
   });
 
+  group('keepLines', () {
+    const lines = 'ABCDEFGHIJKLMNO\nABCDEFGHIJKLMNOPQRST\nABC';
+    TextScroll block({TextScrollMode? mode}) => TextScroll(
+      lines,
+      style: style,
+      velocity: velocity,
+      mode: mode ?? TextScrollMode.endless,
+      keepLines: true,
+    );
+
+    testWidgets('endless: a round is the widest line, its copy beside it', (
+      tester,
+    ) async {
+      await mount(tester, block());
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(maxOf(offsets), closeTo(210, 6));
+      expect(jumpBacks(offsets), 1);
+      final copies = find.text(lines);
+      expect(copies, findsNWidgets(2));
+      expect(
+        tester.getTopLeft(copies.last) - tester.getTopLeft(copies.first),
+        const Offset(210, 0),
+      );
+      expect(tester.getSize(find.byType(TextScroll)).height, 30);
+    });
+
+    testWidgets('a screen reader reads the lines once', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await mount(tester, block());
+      await sample(tester, second);
+
+      expect(
+        find.semantics.byPredicate(
+          (node) => '${node.label}${node.value}'.contains('ABC'),
+        ),
+        findsOne,
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('bouncing: one block', (tester) async {
+      await mount(tester, block(mode: TextScrollMode.bouncing));
+      final offsets = await sample(tester, const Duration(seconds: 2));
+
+      expect(maxOf(offsets), closeTo(100, 0.5));
+      expect(find.text(lines), findsOneWidget);
+    });
+
+    testWidgets('off by default', (tester) async {
+      const content = 'ABC\nABCDEFGHIJKLMNOPQRST';
+      await mount(tester, scroll(content: content));
+      await sample(tester, second);
+
+      expect(shown(tester), '$content\u00A0$content');
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,
