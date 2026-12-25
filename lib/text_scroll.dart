@@ -489,6 +489,10 @@ class _TextScrollState extends State<TextScroll> {
     if (!_isResting) return Future.value();
     final completer = Completer<void>();
     _restedFrom = _now;
+    // The app's first frame has no time yet.
+    if (_restedFrom == Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _restedFrom = _now);
+    }
     _pause = Timer(_rest, () {
       _rest = Duration.zero;
       completer.complete();
@@ -534,7 +538,7 @@ class _TextScrollState extends State<TextScroll> {
   }
 
   void _onPaint() {
-    if (!_isSeen) WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+    if (!_isSeen && !_running) _resumeAfterLayout();
     _painted = _now;
   }
 
@@ -764,9 +768,6 @@ class _RenderTextBox extends RenderBox
   @override
   void performLayout() {
     final BoxConstraints(:minWidth, :maxWidth) = available.value;
-    // Asked for only to hear of every change in the text: the wider layout below
-    // may be tight, and a change would then end at the text.
-    _text.getDryLayout(constraints);
     _text.layout(constraints, parentUsesSize: true);
     textWidth = _text.size.width;
     overflows = maxWidth > 0 && textWidth > maxWidth + _tolerance;

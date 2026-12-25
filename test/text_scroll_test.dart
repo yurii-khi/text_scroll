@@ -1803,6 +1803,22 @@ void main() {
       expect(maxOf(offsets), closeTo(210, 6));
     });
 
+    testWidgets('is back at the start once its rounds are taken away', (
+      tester,
+    ) async {
+      await mountList(tester, scroll());
+      await sample(tester, second);
+      list.jumpTo(3000);
+      await pass(tester, second);
+      row.value = scroll(numberOfReps: 0);
+      list.jumpTo(0);
+      await tester.pump();
+      await sample(tester, second);
+
+      expect(offset(tester), 0);
+      expect(shown(tester), text);
+    });
+
     testWidgets('keeps its only round when delayBefore ends there', (
       tester,
     ) async {
@@ -1856,6 +1872,43 @@ void main() {
       });
     }
 
+    testWidgets("delayBefore: counts from the app's first frame", (
+      tester,
+    ) async {
+      final enabled = ValueNotifier(true);
+      addTearDown(enabled.dispose);
+      final content = scroll(delayBefore: wait);
+      tester.binding
+        ..attachRootWidget(
+          tester.binding.wrapWithDefaultView(
+            MaterialApp(
+              home: Center(
+                child: SizedBox(
+                  width: 100,
+                  child: ValueListenableBuilder(
+                    valueListenable: enabled,
+                    builder: (_, value, _) =>
+                        TickerMode(enabled: value, child: content),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        )
+        ..handleBeginFrame(Duration.zero);
+      await tester.idle();
+      tester.binding.handleDrawFrame();
+      await sample(tester, const Duration(seconds: 3));
+      enabled.value = false;
+      await sample(tester, second);
+      enabled.value = true;
+
+      await sample(tester, const Duration(milliseconds: 700));
+      expect(offset(tester), 0);
+      await sample(tester, const Duration(milliseconds: 700));
+      expect(offset(tester), greaterThan(0));
+    });
+
     testWidgets('delayBefore: no timer behind text that fits', (tester) async {
       final timers = await mountTimed(
         tester,
@@ -1894,6 +1947,44 @@ void main() {
 
       expect(offsets.where((o) => o == 100).length, lessThan(3));
       expect(offsets.where((o) => o == 150).length, closeTo(40, 3));
+    });
+  });
+
+  group('the last round taken away', () {
+    for (final (label, mode, at, end) in [
+      ('mid-round', TextScrollMode.endless, 800, 210.0),
+      ('on the bounce', TextScrollMode.bouncing, 1500, 100.0),
+    ]) {
+      testWidgets('$label: finishes the round', (tester) async {
+        TextScroll reps(int? value) =>
+            scroll(mode: mode, numberOfReps: value, pauseOnBounce: second);
+        await mount(tester, reps(null));
+        await sample(tester, Duration(milliseconds: at));
+        final before = offset(tester);
+        await mount(tester, reps(0));
+        final offsets = await sample(tester, const Duration(seconds: 4));
+
+        expect(offsets.first, closeTo(before, 6));
+        expect(maxOf(offsets), closeTo(end, 6));
+        expect(offsets.last, 0);
+        expect(shown(tester), text);
+      });
+    }
+
+    testWidgets('while held: returns to the start', (tester) async {
+      Widget page({required bool enabled, int? reps}) => TickerMode(
+        enabled: enabled,
+        child: scroll(numberOfReps: reps),
+      );
+      await mount(tester, page(enabled: true));
+      await sample(tester, second);
+      await mount(tester, page(enabled: false));
+      await mount(tester, page(enabled: false, reps: 0));
+      await mount(tester, page(enabled: true, reps: 0));
+      await sample(tester, second);
+
+      expect(offset(tester), 0);
+      expect(shown(tester), text);
     });
   });
 
