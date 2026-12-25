@@ -2227,6 +2227,98 @@ void main() {
     });
   }
 
+  group('paused', () {
+    TextScroll pausable(TextScrollMode mode, {bool paused = false}) =>
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          mode: mode,
+          paused: paused,
+        );
+
+    for (final (mode, before) in [
+      (TextScrollMode.endless, 500),
+      (TextScrollMode.bouncing, 500),
+      (TextScrollMode.bouncing, 1500),
+    ]) {
+      testWidgets('${mode.name}: holds at $before ms and goes on from there', (
+        tester,
+      ) async {
+        await mount(tester, pausable(mode));
+        final moving = await sample(tester, Duration(milliseconds: before));
+        final step = moving.last - moving[moving.length - 2];
+        await mount(tester, pausable(mode, paused: true));
+        final held = offset(tester);
+        expect(await sample(tester, second), everyElement(held));
+
+        await mount(tester, pausable(mode));
+        final after = await sample(tester, const Duration(milliseconds: 300));
+        expect(after.last - held, closeTo(step * 5, 6));
+      });
+    }
+
+    testWidgets('from the start: scrolls once it is lifted', (tester) async {
+      await mount(tester, pausable(TextScrollMode.endless, paused: true));
+      expect(await sample(tester, second), everyElement(0));
+
+      await mount(tester, pausable(TextScrollMode.endless));
+      expect(
+        maxOf(await sample(tester, const Duration(seconds: 3))),
+        closeTo(210, 6),
+      );
+    });
+  });
+
+  group('respectReducedMotion', () {
+    for (final (label, features) in [
+      ('disableAnimations', FakeAccessibilityFeatures(disableAnimations: true)),
+      ('reduceMotion', FakeAccessibilityFeatures(reduceMotion: true)),
+    ]) {
+      for (final respect in [true, false]) {
+        testWidgets('$respect under $label', (tester) async {
+          tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+          await mount(
+            tester,
+            TextScroll(
+              text,
+              style: style,
+              velocity: velocity,
+              respectReducedMotion: respect,
+            ),
+          );
+          final offsets = await sample(tester, second);
+
+          expect(maxOf(offsets), respect ? 0 : greaterThan(50));
+
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+          expect(maxOf(await sample(tester, second)), greaterThan(50));
+        });
+      }
+    }
+  });
+
+  testWidgets('paused after the last round adds no round', (tester) async {
+    for (final paused in [false, true, false]) {
+      await mount(
+        tester,
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          numberOfReps: 1,
+          pauseBetween: const Duration(seconds: 2),
+          paused: paused,
+        ),
+      );
+      await sample(tester, const Duration(milliseconds: 2600));
+      expect(offset(tester), 0);
+    }
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

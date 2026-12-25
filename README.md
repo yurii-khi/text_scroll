@@ -93,6 +93,8 @@ TextScroll.rich(
 | `keepPositionOnTextChange` | `false` | Goes on from the same place when only `text` changes, instead of restarting. |
 | `singleLine` | `false` | Shows line breaks in the text as spaces. |
 | `quiet` | `false` | Keeps the text's scroll notifications from the widgets around it. |
+| `paused` | `false` | Holds the text where it is, until set back to `false`. |
+| `respectReducedMotion` | `false` | Doesn't scroll while the system asks for less motion. |
 
 ## Changing parameters
 
