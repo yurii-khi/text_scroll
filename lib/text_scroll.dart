@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 /// TextScroll widget automatically scrolls provided [text] according
 /// to custom settings, in order to achieve 'marquee' text effect.
@@ -92,7 +91,7 @@ class TextScroll extends StatefulWidget {
   /// TextScroll(
   ///   'Styled text',
   ///   style: TextStyle(
-  ///     color: Colors.red,
+  ///     color: Color(0xFFFF0000),
   ///   ),
   /// )
   /// ```
@@ -187,7 +186,9 @@ class TextScroll extends StatefulWidget {
   /// ```
   final Velocity velocity;
 
-  /// Allows users to select provided [text], copy it to clipboard etc.
+  /// Allows users to select provided [text] with a mouse or a long press, and
+  /// copy it with the keyboard. For the platform's own handles and copy menu on
+  /// touch screens, leave this off and put a `SelectionArea` around the widget.
   ///
   /// Default is `false`.
   ///
@@ -277,6 +278,9 @@ class TextScroll extends StatefulWidget {
 }
 
 class _TextScrollState extends State<TextScroll> {
+  static const _black = Color(0xFF000000);
+  static const _clear = Color(0x00000000);
+
   final _contentKey = GlobalKey();
   final _boxKey = GlobalKey();
   final _available = ValueNotifier(const BoxConstraints());
@@ -403,9 +407,18 @@ class _TextScrollState extends State<TextScroll> {
     );
   }
 
-  Widget _buildText(String text) => widget.selectable
-      ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)
-      : Text(text, style: widget.style, textAlign: widget.textAlign);
+  Widget _buildText(String content) {
+    final Widget text = Text(
+      content,
+      style: widget.style,
+      textAlign: widget.textAlign,
+    );
+    if (!widget.selectable) return text;
+    return SelectableRegion(
+      selectionControls: emptyTextSelectionControls,
+      child: text,
+    );
+  }
 
   LinearGradient get _fade {
     final bool visible =
@@ -417,12 +430,7 @@ class _TextScrollState extends State<TextScroll> {
         ? min(widget.fadedBorderWidth!, 0.5)
         : widget.fadedBorderWidth!;
     return LinearGradient(
-      colors: [
-        left ? Colors.black : Colors.transparent,
-        Colors.transparent,
-        Colors.transparent,
-        right ? Colors.black : Colors.transparent,
-      ],
+      colors: [left ? _black : _clear, _clear, _clear, right ? _black : _clear],
       stops: [0, left ? width : 0, right ? 1 - width : 1, 1],
     );
   }

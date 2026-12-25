@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:text_scroll/text_scroll.dart';
 
@@ -448,13 +449,11 @@ void main() {
     }
   });
 
-  testWidgets('selectable short text renders SelectableText at full width', (
-    tester,
-  ) async {
+  testWidgets('selectable short text renders at full width', (tester) async {
     await mount(tester, scroll(content: 'ABC', selectable: true));
     await tester.pump();
 
-    expect(tester.getSize(find.byType(SelectableText)).width, 100);
+    expect(tester.getSize(find.byType(Text)).width, 100);
   });
 
   group('updates', () {
@@ -750,10 +749,7 @@ void main() {
     await mount(tester, scroll(content: 'ABC', selectable: true));
     await sample(tester, second);
 
-    expect(
-      tester.widget<SelectableText>(find.byType(SelectableText)).data,
-      'ABC',
-    );
+    expect(shown(tester), 'ABC');
   });
 
   for (final direction in TextDirection.values) {
@@ -773,16 +769,7 @@ void main() {
         expect(nodes, findsOne);
         expect(
           nodes.evaluate().single,
-          selectable
-              ? isSemantics(
-                  value: text,
-                  isTextField: true,
-                  isMultiline: true,
-                  isReadOnly: true,
-                  isFocusable: true,
-                  isHidden: false,
-                )
-              : isSemantics(label: text, isHidden: false),
+          isSemantics(label: text, isHidden: false),
         );
         semantics.dispose();
       });
@@ -1497,8 +1484,7 @@ void main() {
 
   testWidgets('shows a single copy after the last round', (tester) async {
     await mount(tester, scroll(selectable: true, numberOfReps: 1));
-    String data() =>
-        tester.widget<SelectableText>(find.byType(SelectableText)).data!;
+    String data() => tester.widget<Text>(find.byType(Text)).data!;
     await sample(tester, second);
     expect(data(), '$text\u00A0$text');
     await sample(tester, const Duration(seconds: 2));
@@ -1627,6 +1613,54 @@ void main() {
       closeTo(150, 1),
     );
   });
+
+  testWidgets('selectable text selects with a mouse, without Material', (
+    tester,
+  ) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFFFFFFFF),
+        builder: (_, _) => Overlay(
+          initialEntries: [
+            OverlayEntry(
+              builder: (_) => Center(
+                child: SizedBox(
+                  width: 100,
+                  child: scroll(content: 'ABC', selectable: true),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final start = tester.getTopLeft(find.byType(Text)) + const Offset(1, 5);
+    final mouse = await tester.startGesture(
+      start,
+      kind: ui.PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await mouse.moveTo(start + const Offset(60, 0));
+    await tester.pump();
+    await mouse.up();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(copied, ['ABC']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
