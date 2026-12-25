@@ -59,8 +59,8 @@ class Scene {
             rampDuration: ramp,
             keepPositionOnTextChange: keepsPosition,
             paused: paused,
-            userScrollWhenDone: drags,
-            quiet: quiet,
+            draggableWhenDone: drags,
+            absorbScrollNotifications: quiet,
             respectReducedMotion: respectsMotion,
           )
         : TextScroll(
@@ -79,8 +79,8 @@ class Scene {
             singleLine: singleLine,
             keepPositionOnTextChange: keepsPosition,
             paused: paused,
-            userScrollWhenDone: drags,
-            quiet: quiet,
+            draggableWhenDone: drags,
+            absorbScrollNotifications: quiet,
             respectReducedMotion: respectsMotion,
           );
   }

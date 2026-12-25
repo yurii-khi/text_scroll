@@ -42,12 +42,12 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
-    this.userScrollWhenDone = false,
+    this.draggableWhenDone = false,
     this.rampDuration,
-    this.fadedBorderExtent,
+    this.fadedBorderPixels,
     this.paused = false,
     this.respectReducedMotion = false,
-    this.quiet = false,
+    this.absorbScrollNotifications = false,
     this.keepPositionOnTextChange = false,
     this.singleLine = false,
   }) : textSpan = null;
@@ -87,12 +87,12 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
-    this.userScrollWhenDone = false,
+    this.draggableWhenDone = false,
     this.rampDuration,
-    this.fadedBorderExtent,
+    this.fadedBorderPixels,
     this.paused = false,
     this.respectReducedMotion = false,
-    this.quiet = false,
+    this.absorbScrollNotifications = false,
     this.keepPositionOnTextChange = false,
   }) : text = '',
        singleLine = false;
@@ -343,10 +343,10 @@ class TextScroll extends StatefulWidget {
   /// TextScroll(
   ///   'This is the sample text for Flutter TextScroll widget. ',
   ///   numberOfReps: 2,
-  ///   userScrollWhenDone: true,
+  ///   draggableWhenDone: true,
   /// )
   /// ```
-  final bool userScrollWhenDone;
+  final bool draggableWhenDone;
 
   /// Time to reach full [velocity] from a standstill, and to slow down to one.
   ///
@@ -376,10 +376,10 @@ class TextScroll extends StatefulWidget {
   /// TextScroll(
   ///   'This is the sample text for Flutter TextScroll widget. ',
   ///   fadedBorder: true,
-  ///   fadedBorderExtent: 24,
+  ///   fadedBorderPixels: 24,
   /// )
   /// ```
-  final double? fadedBorderExtent;
+  final double? fadedBorderPixels;
 
   /// Lets the text go on from where it is when only [text] changes, instead of
   /// restarting from the start. For text with a changing value, like a countdown.
@@ -421,10 +421,10 @@ class TextScroll extends StatefulWidget {
   /// ```dart
   /// TextScroll(
   ///   'This is the sample text for Flutter TextScroll widget. ',
-  ///   quiet: true,
+  ///   absorbScrollNotifications: true,
   /// )
   /// ```
-  final bool quiet;
+  final bool absorbScrollNotifications;
 
   /// Holds the text where it is. Set back to `false`, it goes on from there.
   ///
@@ -540,7 +540,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
     if (textChanged) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _goOnWithNewText());
     }
-    if (widget.userScrollWhenDone &&
+    if (widget.draggableWhenDone &&
         _hasRoundsLeft &&
         oldWidget.numberOfReps != null &&
         _counter >= oldWidget.numberOfReps!) {
@@ -584,7 +584,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
     final Widget text = _buildText(_span);
     final Widget content = NotificationListener<Notification>(
       onNotification: (notification) =>
-          widget.quiet &&
+          widget.absorbScrollNotifications &&
           (notification is ScrollNotification ||
               notification is ScrollMetricsNotification),
       child: Directionality(
@@ -603,7 +603,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
               ),
               child: SingleChildScrollView(
                 controller: _scrollController,
-                physics: _done && widget.userScrollWhenDone
+                physics: _done && widget.draggableWhenDone
                     ? null
                     : const _TextScrollPhysics(),
                 scrollDirection: Axis.horizontal,
@@ -673,7 +673,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
   LinearGradient _fade(double boxWidth) {
     final bool left = widget.fadeBorderSide != FadeBorderSide.right;
     final bool right = widget.fadeBorderSide != FadeBorderSide.left;
-    final double? extent = widget.fadedBorderExtent;
+    final double? extent = widget.fadedBorderPixels;
     final double width = min(
       extent == null ? widget.fadedBorderWidth! : extent / boxWidth,
       left && right ? 0.5 : 1,
@@ -857,7 +857,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
       });
 
   void _resume() {
-    final bool stays = _done && widget.userScrollWhenDone;
+    final bool stays = _done && widget.draggableWhenDone;
     _generation++;
     _pause?.cancel();
     _running = false;

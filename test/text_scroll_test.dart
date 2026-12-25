@@ -1674,7 +1674,7 @@ void main() {
     expect(copied, ['ABC']);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  group('userScrollWhenDone (#48)', () {
+  group('draggableWhenDone (#48)', () {
     TextScroll done(TextScrollMode mode, {int reps = 1, bool on = true}) =>
         TextScroll(
           text,
@@ -1682,7 +1682,7 @@ void main() {
           velocity: velocity,
           mode: mode,
           numberOfReps: reps,
-          userScrollWhenDone: on,
+          draggableWhenDone: on,
         );
 
     for (final mode in TextScrollMode.values) {
@@ -1746,7 +1746,7 @@ void main() {
     });
   });
 
-  testWidgets('userScrollWhenDone turned on after the last round', (
+  testWidgets('draggableWhenDone turned on after the last round', (
     tester,
   ) async {
     for (final on in [false, true]) {
@@ -1757,7 +1757,7 @@ void main() {
           style: style,
           velocity: velocity,
           numberOfReps: 1,
-          userScrollWhenDone: on,
+          draggableWhenDone: on,
         ),
       );
       await sample(tester, const Duration(seconds: 3));
@@ -1858,7 +1858,7 @@ void main() {
       delayBefore: second,
       pauseOnBounce: second,
       fadedBorder: true,
-      fadedBorderExtent: 20,
+      fadedBorderPixels: 20,
       fadeBorderVisibility: visibility,
     );
     const edges = [0, 50, 99];
@@ -2198,33 +2198,34 @@ void main() {
   });
 
   for (final (quiet, hears) in [(false, isPositive), (true, isZero)]) {
-    testWidgets('quiet: $quiet, a listener around it hears the scroll or not', (
-      tester,
-    ) async {
-      var heard = 0;
-      await mount(
-        tester,
-        NotificationListener<Notification>(
-          onNotification: (notification) {
-            if (notification is ScrollNotification ||
-                notification is ScrollMetricsNotification) {
-              heard++;
-            }
-            return false;
-          },
-          child: TextScroll(
-            text,
-            style: style,
-            velocity: velocity,
-            quiet: quiet,
+    testWidgets(
+      'absorbScrollNotifications: $quiet, a listener around it hears the scroll or not',
+      (tester) async {
+        var heard = 0;
+        await mount(
+          tester,
+          NotificationListener<Notification>(
+            onNotification: (notification) {
+              if (notification is ScrollNotification ||
+                  notification is ScrollMetricsNotification) {
+                heard++;
+              }
+              return false;
+            },
+            child: TextScroll(
+              text,
+              style: style,
+              velocity: velocity,
+              absorbScrollNotifications: quiet,
+            ),
           ),
-        ),
-      );
-      final offsets = await sample(tester, const Duration(seconds: 3));
+        );
+        final offsets = await sample(tester, const Duration(seconds: 3));
 
-      expect(maxOf(offsets), closeTo(210, 6));
-      expect(heard, hears);
-    });
+        expect(maxOf(offsets), closeTo(210, 6));
+        expect(heard, hears);
+      },
+    );
   }
 
   group('paused', () {
@@ -2333,7 +2334,7 @@ void main() {
       velocity: velocity,
       mode: mode,
       numberOfReps: reps,
-      userScrollWhenDone: true,
+      draggableWhenDone: true,
       paused: paused,
       respectReducedMotion: respectReducedMotion,
       rampDuration: ramp,
@@ -2458,7 +2459,7 @@ void main() {
         velocity: velocity,
         delayBefore: second,
         fadedBorder: true,
-        fadedBorderExtent: 20,
+        fadedBorderPixels: 20,
         fadeBorderVisibility: FadeBorderVisibility.whereHidden,
         keepPositionOnTextChange: true,
       );

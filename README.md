@@ -87,12 +87,12 @@ TextScroll.rich(
 | `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
 | `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text; `whereHidden` fades only an edge that hides text, so the text is clear where it rests. |
-| `fadedBorderExtent` | none | Width of the fade in pixels, instead of `fadedBorderWidth`. |
-| `userScrollWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`. |
+| `fadedBorderPixels` | none | Width of the fade in pixels, instead of `fadedBorderWidth`. |
+| `draggableWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`. |
 | `rampDuration` | none | Time to reach full speed from a standstill, and to slow down to one. |
 | `keepPositionOnTextChange` | `false` | Goes on from the same place when only `text` changes, instead of restarting. |
 | `singleLine` | `false` | Shows line breaks in the text as spaces. |
-| `quiet` | `false` | Keeps the text's scroll notifications from the widgets around it. |
+| `absorbScrollNotifications` | `false` | Keeps the text's scroll notifications from the widgets around it. |
 | `paused` | `false` | Holds the text where it is, until set back to `false`. |
 | `respectReducedMotion` | `false` | Doesn't scroll while the system asks for less motion. |
 
