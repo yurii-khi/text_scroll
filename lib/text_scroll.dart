@@ -364,26 +364,31 @@ class _TextScrollState extends State<TextScroll> {
         available: _available,
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: _onMetricsChanged,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            physics: const _TextScrollPhysics(),
-            scrollDirection: Axis.horizontal,
-            child: _TextBox(
-              key: _boxKey,
-              available: _available,
-              textDirection: widget.textDirection,
-              loops: loops,
-              text: loops && _overflowed == true
-                  ? SelectionContainer.disabled(child: text)
-                  : text,
-              loop: LayoutBuilder(
-                builder: (_, constraints) => constraints.maxWidth > 0
-                    ? _buildText(
-                        widget.text +
-                            '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                            widget.text,
-                      )
-                    : const SizedBox.shrink(),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(
+              context,
+            ).copyWith(scrollbars: false),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const _TextScrollPhysics(),
+              scrollDirection: Axis.horizontal,
+              child: _TextBox(
+                key: _boxKey,
+                available: _available,
+                textDirection: widget.textDirection,
+                loops: loops,
+                text: loops && _overflowed == true
+                    ? SelectionContainer.disabled(child: text)
+                    : text,
+                loop: LayoutBuilder(
+                  builder: (_, constraints) => constraints.maxWidth > 0
+                      ? _buildText(
+                          widget.text +
+                              '\u{00A0}' * (widget.intervalSpaces ?? 1) +
+                              widget.text,
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

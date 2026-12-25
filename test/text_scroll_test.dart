@@ -1628,6 +1628,18 @@ void main() {
     );
   });
 
+  testWidgets('never shows a scrollbar (#35)', (tester) async {
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFFFFFFFF),
+        builder: (_, _) => Center(child: SizedBox(width: 100, child: scroll())),
+      ),
+    );
+    await sample(tester, second);
+
+    expect(find.byType(RawScrollbar), findsNothing);
+  }, variant: TargetPlatformVariant.desktop());
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,
