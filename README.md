@@ -61,7 +61,7 @@ TextScroll(
 | `delayBefore` | none | Delay before the first round. |
 | `pauseBetween` | none | Pause at the start of every next round. |
 | `pauseOnBounce` | none | Pause at the end before turning back (`bouncing`). |
-| `numberOfReps` | unlimited | How many full rounds to scroll before stopping. |
+| `numberOfReps` | unlimited | How many full rounds to scroll before stopping at the start, with the text shown once. |
 | `intervalSpaces` | 1 | Spaces between the text and its copy (`endless` only). |
 | `style` | none | The text's `TextStyle`. |
 | `textAlign` | none | Alignment when the text fits. |
@@ -74,7 +74,7 @@ TextScroll(
 
 ## Changing parameters
 
-`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces`, a layout-changing `style` or the text scale changes, so a new value takes effect at once. A change in color only does not restart. When its width changes, it stops once the text fits and starts once it doesn't. Pauses and timers are cancelled when the widget is disposed.
+`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, and when anything else changes the text's width, such as the text scale. A change in color only does not restart. When its own width changes, it stops once the text fits and starts once it doesn't. While `TickerMode` is off it holds its place. Pauses and timers are cancelled when the widget is disposed.
 
 ## See also
 

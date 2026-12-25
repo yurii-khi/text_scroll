@@ -1,3 +1,22 @@
+## Unreleased
+* start or stop scrolling when the widget's width changes, on a resize or a rotation (#40)
+* restart when the text scale, a `DefaultTextStyle` or anything else changes the text's width
+* `TextScrollMode.bouncing`: keep scrolling through a resize, to the new end
+* show a single copy of the text after the last round of `numberOfReps`
+* start the next round at once, without a rest of up to 50 ms
+* stop counting rounds of `numberOfReps` while the text fits, and count from zero when it stops fitting
+* hold while `TickerMode` is off, and go on from the same place
+* stand still when at most half a pixel is hidden, or when the widget has no width
+* stop throwing on a `velocity` close to zero
+* stop scheduling timers and frames while nothing scrolls
+* `selectable: true` no longer doubles text that fits
+* screen readers read the text once
+* no longer widen a table column or an `IntrinsicWidth` parent by the text's copy, or add height inside `IntrinsicHeight`
+* stop taking over the scroll offset of a list with the same `PageStorageKey`
+* fix short text keeping the width it had before a change
+* `fadedBorder`: fade the exact `fadedBorderWidth` on each side, at most half of the width when both sides fade
+* `fadedBorder`: work inside parents that ask for intrinsic sizes, and leave text that fits untouched with `FadeBorderVisibility.auto`
+
 ## 0.3.0
 * require Dart 3.11 and Flutter 3.41
 * fix a null check crash when the widget is not laid out yet (#45)
