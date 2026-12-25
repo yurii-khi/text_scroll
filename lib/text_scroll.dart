@@ -332,7 +332,8 @@ class TextScroll extends StatefulWidget {
 
   /// Lets the user drag the text once [numberOfReps] rounds are done. A drag on
   /// [selectable] text may select instead.
-  /// The text is then shown once, and stays where the user leaves it.
+  /// The text is then shown once, and stays where the user leaves it. Under
+  /// [respectReducedMotion] it can be dragged at once.
   ///
   /// Default is `false`.
   ///
@@ -439,7 +440,8 @@ class TextScroll extends StatefulWidget {
   /// ```
   final bool paused;
 
-  /// Doesn't scroll while the system asks for less motion.
+  /// Doesn't scroll while the system asks for less motion. The text is then shown
+  /// once, at its start.
   ///
   /// Default is `false`.
   ///
@@ -471,6 +473,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
   double _roundExtent = 0;
   bool? _overflowed;
   bool _held = false;
+  bool _still = false;
   bool _running = false;
   bool _atRest = true;
   bool _returning = false;
@@ -499,16 +502,17 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
   }
 
   void _updateHold() {
-    final bool held =
-        !TickerMode.valuesOf(context).enabled ||
-        widget.paused ||
+    final bool held = !TickerMode.valuesOf(context).enabled || widget.paused;
+    final bool still =
         widget.respectReducedMotion &&
-            (MediaQuery.disableAnimationsOf(context) ||
-                View.of(
-                  context,
-                ).platformDispatcher.accessibilityFeatures.reduceMotion);
-    if (held == _held) return;
+        (MediaQuery.disableAnimationsOf(context) ||
+            View.of(
+              context,
+            ).platformDispatcher.accessibilityFeatures.reduceMotion);
+    if (held == _held && still == _still) return;
+    if (still != _still) _reset();
     _held = held;
+    _still = still;
     _resumeAfterLayout();
   }
 
@@ -573,6 +577,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
     );
 
     final bool loops =
+        !_still &&
         widget.mode == TextScrollMode.endless &&
         widget.velocity.pixelsPerSecond.dx > 0 &&
         (_hasRoundsLeft || _running);
@@ -803,6 +808,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
           duration: duration,
           curve: _RampCurve(speedUp ? share : 0, slowDown ? share : 0),
         );
+        speedUp = false;
       }
       if (_isStale(generation)) return;
       if (frame == WidgetsBinding.instance.currentSystemFrameTimeStamp) {
@@ -851,6 +857,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
       });
 
   void _resume() {
+    final bool stays = _done && widget.userScrollWhenDone;
     _generation++;
     _pause?.cancel();
     _running = false;
@@ -858,7 +865,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
       return;
     }
     _scrollController.jumpTo(
-      _rewind || !_canScroll && !(_done && widget.userScrollWhenDone)
+      _rewind || !_canScroll && !stays
           ? _position.minScrollExtent
           : _position.pixels,
     );
@@ -868,7 +875,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
     _run();
   }
 
-  bool get _done => !_hasRoundsLeft && !_running;
+  bool get _done => _still || !_hasRoundsLeft && !_running;
 
   String get _text => widget.singleLine
       ? widget.text.trim().replaceAll(RegExp(r'\s*[\r\n\u2028\u2029]\s*'), ' ')
@@ -880,6 +887,7 @@ class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
   }
 
   bool get _canScroll =>
+      !_still &&
       _hasRoundsLeft &&
       _box.overflows &&
       widget.velocity.pixelsPerSecond.dx > 0 &&
