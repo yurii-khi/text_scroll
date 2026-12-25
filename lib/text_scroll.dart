@@ -42,7 +42,52 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
-  });
+  }) : child = null,
+       gap = 0;
+
+  /// Scrolls any widget, e.g. a row of icons and text.
+  ///
+  /// The child must not hold a [GlobalKey] or a state worth keeping, since it is
+  /// built more than once: in [TextScrollMode.endless] a copy follows [gap] pixels
+  /// behind it. It must know its width at once, without a [LayoutBuilder]. A changed
+  /// child goes on scrolling, and restarts only when its width changes.
+  ///
+  /// ### Example:
+  ///
+  /// ```dart
+  /// TextScroll.child(
+  ///   gap: 32,
+  ///   child: Row(
+  ///     children: [Icon(Icons.train), Text('Platform 4: the 10:42 to Lviv')],
+  ///   ),
+  /// )
+  /// ```
+  const TextScroll.child({
+    super.key,
+    required Widget this.child,
+    this.gap = 16,
+    this.textDirection = TextDirection.ltr,
+    this.numberOfReps,
+    this.delayBefore,
+    this.pauseBetween,
+    this.pauseOnBounce,
+    this.mode = TextScrollMode.endless,
+    this.velocity = const Velocity(pixelsPerSecond: Offset(80, 0)),
+    this.fadedBorder = false,
+    this.fadedBorderWidth = 0.2,
+    this.fadeBorderSide = FadeBorderSide.both,
+    this.fadeBorderVisibility = FadeBorderVisibility.auto,
+  }) : text = '',
+       style = null,
+       textAlign = null,
+       selectable = false,
+       intervalSpaces = null;
+
+  /// The widget to scroll in place of [text], see [TextScroll.child].
+  final Widget? child;
+
+  /// Pixels between [child] and its copy in [TextScrollMode.endless].
+  final double gap;
 
   /// The text string, that would be scrolled.
   /// In case text does fit into allocated space, it wouldn't be scrolled
@@ -316,6 +361,7 @@ class _TextScrollState extends State<TextScroll> {
     TextStyle layoutOf(TextStyle? style) => (style ?? const TextStyle())
         .copyWith(foreground: paint, background: paint);
     if (widget.text != oldWidget.text ||
+        widget.gap != oldWidget.gap ||
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
@@ -356,7 +402,7 @@ class _TextScrollState extends State<TextScroll> {
         widget.mode == TextScrollMode.endless &&
         widget.velocity.pixelsPerSecond.dx > 0 &&
         (_hasRoundsLeft || _running);
-    final Widget text = _buildText(widget.text);
+    final Widget text = widget.child ?? _buildText(widget.text);
     final Widget content = Directionality(
       key: _contentKey,
       textDirection: widget.textDirection,
@@ -378,11 +424,7 @@ class _TextScrollState extends State<TextScroll> {
                   : text,
               loop: LayoutBuilder(
                 builder: (_, constraints) => constraints.maxWidth > 0
-                    ? _buildText(
-                        widget.text +
-                            '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                            widget.text,
-                      )
+                    ? _buildLoop()
                     : const SizedBox.shrink(),
               ),
             ),
@@ -402,6 +444,19 @@ class _TextScrollState extends State<TextScroll> {
       child: content,
     );
   }
+
+  Widget _buildLoop() => switch (widget.child) {
+    null => _buildText(
+      widget.text + '\u{00A0}' * (widget.intervalSpaces ?? 1) + widget.text,
+    ),
+    final Widget child => Row(
+      children: [
+        child,
+        SizedBox(width: widget.gap),
+        child,
+      ],
+    ),
+  };
 
   Widget _buildText(String text) => widget.selectable
       ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)

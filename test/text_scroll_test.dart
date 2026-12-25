@@ -1628,6 +1628,86 @@ void main() {
     );
   });
 
+  group('any widget (#39)', () {
+    Widget label(String content, {Color? color}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ColoredBox(
+          color: color ?? const Color(0xFF000000),
+          child: const SizedBox(width: 50, height: 10),
+        ),
+        Text(content, style: style),
+      ],
+    );
+    TextScroll any(
+      Widget child, {
+      TextScrollMode mode = TextScrollMode.endless,
+    }) => TextScroll.child(
+      velocity: velocity,
+      mode: mode,
+      gap: 30,
+      fadedBorder: true,
+      child: child,
+    );
+
+    testWidgets('endless: a round is the child and the gap', (tester) async {
+      await mount(tester, any(label('ABCDEFGHIJ')));
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(find.text('ABCDEFGHIJ'), findsNWidgets(2));
+      expect(maxOf(offsets), closeTo(180, 6));
+    });
+
+    testWidgets('bouncing: scrolls one copy to the end', (tester) async {
+      await mount(
+        tester,
+        any(label('ABCDEFGHIJ'), mode: TextScrollMode.bouncing),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(find.text('ABCDEFGHIJ'), findsOneWidget);
+      expect(maxOf(offsets), closeTo(50, 0.5));
+    });
+
+    testWidgets('a child that fits stays still, and once', (tester) async {
+      await mount(tester, any(label('ABC')));
+      expect(await sample(tester, second), everyElement(0));
+      expect(find.text('ABC'), findsOneWidget);
+    });
+
+    testWidgets('restarts for a new width only', (tester) async {
+      await mount(tester, any(label('ABCDEFGHIJ')));
+      await sample(tester, second);
+      final before = offset(tester);
+      await mount(
+        tester,
+        any(label('abcdefghij', color: const Color(0xFFFF0000))),
+      );
+      await tester.pump(tick);
+      expect(offset(tester), greaterThan(before));
+
+      await mount(tester, any(label('ABCDEFGHIJKLM')));
+      await tester.pump();
+      expect(offset(tester), 0);
+      final offsets = await sample(tester, const Duration(seconds: 3));
+      expect(maxOf(offsets), closeTo(210, 6));
+    });
+
+    testWidgets('a screen reader reads the child once', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await mount(tester, any(label('ABCDEFGHIJ')));
+      await sample(tester, second);
+
+      expect(
+        find.semantics.byPredicate(
+          (node) => '${node.label}${node.value}'.contains('ABCDEFGHIJ'),
+        ),
+        findsOne,
+      );
+      semantics.dispose();
+    });
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

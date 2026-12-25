@@ -46,6 +46,17 @@ TextScroll(
 )
 ```
 
+Any widget:
+
+```dart
+TextScroll.child(
+  gap: 32,
+  child: Row(
+    children: [Icon(Icons.train), Text('Platform 4: the 10:42 to Lviv')],
+  ),
+)
+```
+
 ## Modes
 
 - `TextScrollMode.endless` (default) scrolls in one direction and loops. The text is followed by a copy of itself, `intervalSpaces` apart, so the loop has no visible jump.
