@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:text_scroll/text_scroll.dart';
@@ -160,9 +159,10 @@ int restAfterFirstJumpBack(List<double> offsets) {
   return offsets.skip(jump).takeWhile((o) => o == 0).length;
 }
 
-int jumpBacks(List<double> offsets) => [
-  for (var i = 1; i < offsets.length; i++) offsets[i] < offsets[i - 1],
-].where((jumped) => jumped).length;
+int jumpBacks(List<double> offsets) =>
+    [for (var i = 1; i < offsets.length; i++) offsets[i] < offsets[i - 1]]
+        .where((jumped) => jumped)
+        .length;
 
 double maxOf(List<double> offsets) => offsets.reduce(max);
 

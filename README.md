@@ -19,7 +19,7 @@
 flutter pub add text_scroll
 ```
 
-It requires Dart 3.11 and Flutter 3.41 or newer.
+It requires Dart 3.13 and Flutter 3.47 or newer.
 
 ## Usage
 
