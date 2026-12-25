@@ -1628,6 +1628,99 @@ void main() {
     );
   });
 
+  group('userScrollWhenDone (#48)', () {
+    TextScroll done(TextScrollMode mode, {int reps = 1, bool on = true}) =>
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          mode: mode,
+          numberOfReps: reps,
+          userScrollWhenDone: on,
+        );
+
+    for (final mode in TextScrollMode.values) {
+      testWidgets('${mode.name}: only drags after the last round', (
+        tester,
+      ) async {
+        await mount(tester, done(mode));
+        await sample(tester, const Duration(milliseconds: 500));
+        final before = offset(tester);
+        await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+        expect(offset(tester), before);
+
+        await sample(tester, const Duration(seconds: 5));
+        expect(offset(tester), 0);
+        expect(shown(tester), text);
+        await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+        await tester.pumpAndSettle();
+        expect(offset(tester), greaterThan(30));
+
+        final left = offset(tester);
+        await sample(tester, second);
+        expect(offset(tester), left);
+      });
+
+      testWidgets('${mode.name}: raising numberOfReps starts from the start', (
+        tester,
+      ) async {
+        await mount(tester, done(mode));
+        await sample(tester, const Duration(seconds: 5));
+        await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+        await tester.pumpAndSettle();
+        await mount(tester, done(mode, reps: 2));
+        await tester.pump();
+        expect(offset(tester), 0);
+
+        final offsets = await sample(tester, const Duration(seconds: 5));
+        expect(maxOf(offsets), greaterThan(95));
+        expect(offsets.last, 0);
+      });
+    }
+
+    testWidgets('drags with a mouse', (tester) async {
+      await mount(tester, done(TextScrollMode.endless));
+      await sample(tester, const Duration(seconds: 5));
+      await tester.drag(
+        find.byType(TextScroll),
+        const Offset(-60, 0),
+        kind: ui.PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+
+      expect(offset(tester), greaterThan(30));
+    });
+
+    testWidgets('off by default', (tester) async {
+      await mount(tester, done(TextScrollMode.endless, on: false));
+      await sample(tester, const Duration(seconds: 5));
+      await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+
+      expect(offset(tester), 0);
+    });
+  });
+
+  testWidgets('userScrollWhenDone turned on after the last round', (
+    tester,
+  ) async {
+    for (final on in [false, true]) {
+      await mount(
+        tester,
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          numberOfReps: 1,
+          userScrollWhenDone: on,
+        ),
+      );
+      await sample(tester, const Duration(seconds: 3));
+    }
+    await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+
+    expect(offset(tester), greaterThan(30));
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,
