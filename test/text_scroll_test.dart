@@ -1700,6 +1700,30 @@ void main() {
     });
   });
 
+  testWidgets('userScrollWhenDone: a round cut short under a muted '
+      'TickerMode goes back to the start', (tester) async {
+    Future<void> show({int? reps, bool enabled = true}) => mount(
+      tester,
+      TickerMode(
+        enabled: enabled,
+        child: TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          numberOfReps: reps,
+          userScrollWhenDone: true,
+        ),
+      ),
+    );
+    await show();
+    await sample(tester, second);
+    await show(reps: 0);
+    await show(reps: 0, enabled: false);
+    await show(reps: 0);
+
+    expect(await sample(tester, second), everyElement(0));
+  });
+
   testWidgets('userScrollWhenDone turned on after the last round', (
     tester,
   ) async {

@@ -567,6 +567,7 @@ class _TextScrollState extends State<TextScroll> {
       });
 
   void _resume() {
+    final bool stays = _done && widget.userScrollWhenDone;
     _generation++;
     _pause?.cancel();
     _running = false;
@@ -574,7 +575,7 @@ class _TextScrollState extends State<TextScroll> {
       return;
     }
     _scrollController.jumpTo(
-      _rewind || !_canScroll && !(_done && widget.userScrollWhenDone)
+      _rewind || !_canScroll && !stays
           ? _position.minScrollExtent
           : _position.pixels,
     );
