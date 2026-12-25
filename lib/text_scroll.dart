@@ -42,6 +42,7 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.curve = Curves.linear,
   });
 
   /// The text string, that would be scrolled.
@@ -272,6 +273,22 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// How the speed changes over one trip: to the end of a round, or from one end
+  /// to the other in [TextScrollMode.bouncing]. [velocity] is then the average speed.
+  ///
+  /// Default is [Curves.linear], one speed all the way.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'Speed up at the start, slow down at the end',
+  ///   mode: TextScrollMode.bouncing,
+  ///   curve: Curves.easeInOut,
+  /// )
+  /// ```
+  final Curve curve;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -483,7 +500,7 @@ class _TextScrollState extends State<TextScroll> {
                 .clamp(1, const Duration(days: 365).inMilliseconds)
                 .round(),
           ),
-          curve: Curves.linear,
+          curve: _TripCurve(widget.curve),
         );
       }
       if (_isStale(generation)) return;
@@ -567,6 +584,16 @@ class _TextScrollState extends State<TextScroll> {
 
   _RenderTextBox get _box =>
       _boxKey.currentContext!.findRenderObject()! as _RenderTextBox;
+}
+
+/// Keeps [curve] between the two ends of a trip.
+class _TripCurve extends Curve {
+  const _TripCurve(this.curve);
+
+  final Curve curve;
+
+  @override
+  double transformInternal(double t) => curve.transform(t).clamp(0, 1);
 }
 
 /// The hidden width, in logical pixels, that is not worth scrolling for.

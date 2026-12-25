@@ -1628,6 +1628,53 @@ void main() {
     );
   });
 
+  for (final mode in TextScrollMode.values) {
+    testWidgets('${mode.name}: curve eases a trip and keeps its length (#42)', (
+      tester,
+    ) async {
+      Future<List<double>> run(Curve curve) async {
+        await tester.pumpWidget(const SizedBox());
+        await mount(
+          tester,
+          TextScroll(
+            text,
+            style: style,
+            velocity: velocity,
+            mode: mode,
+            curve: curve,
+          ),
+        );
+        return sample(tester, const Duration(seconds: 4));
+      }
+
+      final linear = await run(Curves.linear);
+      final eased = await run(Curves.easeInOut);
+      expect(eased[4], lessThan(linear[4] / 2));
+      expect(maxOf(eased), closeTo(maxOf(linear), 6));
+      expect(
+        eased.indexOf(maxOf(eased)),
+        closeTo(linear.indexOf(maxOf(linear)), 1),
+      );
+    });
+  }
+
+  testWidgets('a curve that swings past its ends still arrives', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      TextScroll(
+        text,
+        style: style,
+        velocity: velocity,
+        mode: TextScrollMode.bouncing,
+        curve: Curves.easeInOutBack,
+      ),
+    );
+
+    expect(maxOf(await sample(tester, second)), closeTo(100, 0.5));
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,
