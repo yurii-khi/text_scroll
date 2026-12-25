@@ -48,7 +48,7 @@ TextScroll(
 
 ## Modes
 
-- `TextScrollMode.endless` (default) scrolls in one direction and loops. The text is followed by a copy of itself, `intervalSpaces` apart, so the loop has no visible jump.
+- `TextScrollMode.endless` (default) scrolls in one direction and loops. The text is followed by a copy of itself, `intervalSpaces` apart, so the loop has no visible jump. Text with line breaks may stand still in this mode: use `bouncing` for it.
 - `TextScrollMode.bouncing` scrolls to the end, then back to the start.
 
 ## Parameters
@@ -61,20 +61,20 @@ TextScroll(
 | `delayBefore` | none | Delay before the first round. |
 | `pauseBetween` | none | Pause at the start of every next round. |
 | `pauseOnBounce` | none | Pause at the end before turning back (`bouncing`). |
-| `numberOfReps` | unlimited | How many full rounds to scroll before stopping. |
+| `numberOfReps` | unlimited | How many full rounds to scroll before stopping at the start, with the text shown once. |
 | `intervalSpaces` | 1 | Spaces between the text and its copy (`endless` only). |
 | `style` | none | The text's `TextStyle`. |
 | `textAlign` | none | Alignment when the text fits. |
 | `textDirection` | `TextDirection.ltr` | Text direction. Right-to-left text scrolls from left to right. |
-| `selectable` | `false` | Renders a `SelectableText`, so the text can be selected and copied. |
+| `selectable` | `false` | Renders a `SelectableText`, so the text can be selected and copied while it stands still. |
 | `fadedBorder` | `false` | Fades the text out towards the edges. |
-| `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width. |
+| `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
 | `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text. |
 
 ## Changing parameters
 
-`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, so a new value takes effect at once. A change in color only does not restart. Pauses and timers are cancelled when the widget is disposed.
+`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, and when anything else changes the text's width, such as the text scale. A change in color only does not restart. When its own width changes, it stops once the text fits and starts once it doesn't. While `TickerMode` is off, or its list row is kept alive off screen, it holds its place. Pauses and timers are cancelled when the widget is disposed.
 
 ## See also
 

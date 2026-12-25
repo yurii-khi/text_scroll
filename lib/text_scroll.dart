@@ -3,6 +3,7 @@ import 'dart:math';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 /// TextScroll widget automatically scrolls provided [text] according
 /// to custom settings, in order to achieve 'marquee' text effect.
@@ -228,7 +229,8 @@ class TextScroll extends StatefulWidget {
   /// ```
   final bool fadedBorder;
 
-  /// Sets width of the faded border.
+  /// Sets width of the faded border, as a fraction of the widget's width.
+  /// At most half of it when both sides fade.
   /// Default is `0.2`.
   ///
   /// Example:
@@ -275,20 +277,39 @@ class TextScroll extends StatefulWidget {
 }
 
 class _TextScrollState extends State<TextScroll> {
-  final _scrollController = ScrollController();
-  final Set<Timer> _waits = {};
-  String? _endlessText;
-  double? _originalTextWidth;
-  double? _textMinWidth;
-  Timer? _timer;
+  final _contentKey = GlobalKey();
+  final _boxKey = GlobalKey();
+  final _available = ValueNotifier(const BoxConstraints());
+  final _scrollController = ScrollController(keepScrollOffset: false);
+  late Duration _rest = widget.delayBefore ?? Duration.zero;
+  Duration _restedFrom = Duration.zero;
+  Timer? _pause;
+  Duration _ticked = Duration.zero;
+  Duration _painted = Duration.zero;
+  double? _textWidth;
+  double _roundExtent = 0;
+  bool? _overflowed;
+  bool _started = false;
+  bool _held = false;
   bool _running = false;
+  bool _returning = false;
+  bool _rewind = false;
   int _counter = 0;
   int _generation = 0;
 
   @override
   void initState() {
     super.initState();
-    _start();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool held = !TickerMode.valuesOf(context).enabled;
+    if (held == _held) return;
+    _held = held;
+    _resumeAfterLayout();
   }
 
   @override
@@ -303,18 +324,21 @@ class _TextScrollState extends State<TextScroll> {
         widget.intervalSpaces != oldWidget.intervalSpaces ||
         layoutOf(widget.style).compareTo(layoutOf(oldWidget.style)) ==
             RenderComparison.layout) {
-      _restart();
+      _reset();
+      _resumeAfterLayout();
+    } else if (widget.numberOfReps != oldWidget.numberOfReps) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _isResting && !_returning ? _resume() : _run();
+      });
     }
-    if (_timer?.isActive == false && _hasRoundsLeft) _startTicking();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    for (final wait in _waits) {
-      wait.cancel();
-    }
+    _pause?.cancel();
     _scrollController.dispose();
+    _available.dispose();
     super.dispose();
   }
 
@@ -330,238 +354,223 @@ class _TextScrollState extends State<TextScroll> {
               widget.fadedBorderWidth != null &&
               widget.fadedBorderWidth! > 0 &&
               widget.fadedBorderWidth! <= 1),
-      'fadedBorderInterval must be between 0 and 1 when fadedBorder is true',
+      'fadedBorderWidth must be above 0 and at most 1 when fadedBorder is true',
     );
 
-    Widget baseWidget = Directionality(
+    final bool loops =
+        widget.mode == TextScrollMode.endless &&
+        widget.velocity.pixelsPerSecond.dx > 0 &&
+        (_hasRoundsLeft || _running);
+    final Widget content = Directionality(
+      key: _contentKey,
       textDirection: widget.textDirection,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: _onMetricsChanged,
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          physics: NeverScrollableScrollPhysics(),
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: _textMinWidth ?? 0),
-            child: widget.selectable
-                ? SelectableText(
-                    _endlessText ?? widget.text,
-                    style: widget.style,
-                    textAlign: widget.textAlign,
-                  )
-                : Text(
-                    _endlessText ?? widget.text,
-                    style: widget.style,
-                    textAlign: widget.textAlign,
-                  ),
+      child: _AvailableSpace(
+        available: _available,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetricsChanged,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            physics: const _TextScrollPhysics(),
+            scrollDirection: Axis.horizontal,
+            child: _TextBox(
+              key: _boxKey,
+              available: _available,
+              loops: loops,
+              onPaint: _onPaint,
+              text: _buildText(widget.text),
+              loop: SelectionContainer.disabled(
+                child: LayoutBuilder(
+                  builder: (_, constraints) => constraints.maxWidth > 0
+                      ? _buildText(
+                          widget.text +
+                              '\u{00A0}' * (widget.intervalSpaces ?? 1) +
+                              widget.text,
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
 
-    /// Used to add the fade border effect, if enabled
-    Widget? fadeBorderWidget;
-
-    /// If fade border is enabled
-    if (widget.fadedBorder) {
-      ///Fill list with amount of transparent colors to make the text visible
-      final List<Color> colors = List.generate(
-        1 ~/ widget.fadedBorderWidth! - 1,
-        (index) {
-          return Colors.transparent;
-        },
-        growable: true,
-      );
-
-      ///Add black color to add gradient fade out
-      if (widget.fadeBorderSide == FadeBorderSide.both ||
-          widget.fadeBorderSide == FadeBorderSide.left) {
-        colors.insert(0, Colors.black);
-      } else {
-        colors.add(Colors.transparent);
-      }
-      if (widget.fadeBorderSide == FadeBorderSide.both ||
-          widget.fadeBorderSide == FadeBorderSide.right) {
-        colors.add(Colors.black);
-      } else {
-        colors.add(Colors.transparent);
-      }
-
-      ///Calculate the stops for the gradient
-      final List<double> stops = List.generate(1 ~/ widget.fadedBorderWidth!, (
-        index,
-      ) {
-        return (index + 1) * widget.fadedBorderWidth!;
-      }, growable: true);
-
-      ///Add first stop to list
-      stops.insert(0, 0);
-
-      /// Pre-render text to get it's width
-      final TextPainter textPrototype = TextPainter(
-        text: TextSpan(text: _endlessText ?? widget.text, style: widget.style),
-        textDirection: widget.textDirection,
-        textScaler: MediaQuery.of(context).textScaler,
-        textWidthBasis: TextWidthBasis.longestLine,
-      )..layout();
-
-      ///Apply ShaderMask to the text
-      fadeBorderWidget = LayoutBuilder(
-        builder: (context, constraints) {
-          ///When text is wider than the widget, apply ShaderMask
-          if (widget.fadeBorderVisibility == FadeBorderVisibility.always ||
-              constraints.maxWidth < textPrototype.size.width) {
-            return ShaderMask(
-              blendMode: BlendMode.dstOut,
-              shaderCallback: (rect) {
-                return LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: colors,
-                  stops: stops,
-                ).createShader(rect);
-              },
-              child: baseWidget,
-            );
-          } else {
-            ///When text is smaller than the widget, just return the text
-            return baseWidget;
-          }
-        },
-      );
-    }
-
-    return fadeBorderWidget ?? baseWidget;
+    final bool fades =
+        widget.fadedBorder &&
+        (widget.fadeBorderVisibility == FadeBorderVisibility.always ||
+            _overflowed != false);
+    if (!fades) return content;
+    return ShaderMask(
+      blendMode: BlendMode.dstOut,
+      shaderCallback: (rect) => _fade.createShader(rect),
+      child: content,
+    );
   }
 
-  Future<void> _start() async {
-    await _wait(widget.delayBefore);
-    if (!mounted) return;
-    _startTicking();
-  }
+  Widget _buildText(String text) => widget.selectable
+      ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)
+      : Text(text, style: widget.style, textAlign: widget.textAlign);
 
-  void _startTicking() {
-    _timer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
-      if (!_hasRoundsLeft) {
-        timer.cancel();
-      } else if (!_running && _hasDimensions) {
-        _run();
-      }
-    });
+  LinearGradient get _fade {
+    final bool visible =
+        widget.fadeBorderVisibility == FadeBorderVisibility.always ||
+        _box.overflows;
+    final bool left = visible && widget.fadeBorderSide != FadeBorderSide.right;
+    final bool right = visible && widget.fadeBorderSide != FadeBorderSide.left;
+    final double width = left && right
+        ? min(widget.fadedBorderWidth!, 0.5)
+        : widget.fadedBorderWidth!;
+    return LinearGradient(
+      colors: [
+        left ? Colors.black : Colors.transparent,
+        Colors.transparent,
+        Colors.transparent,
+        right ? Colors.black : Colors.transparent,
+      ],
+      stops: [0, left ? width : 0, right ? 1 - width : 1, 1],
+    );
   }
 
   Future<void> _run() async {
+    if (!mounted || _held || _running || !_isSeen || !_canScroll) return;
     _running = true;
+    _roundExtent = _box.roundExtent;
     final int generation = _generation;
-    final bool completed = widget.mode == TextScrollMode.bouncing
-        ? await _animateBouncing(generation)
-        : await _animateEndless(generation);
-    if (generation != _generation) return;
-    if (completed) _counter++;
-    _running = false;
+    do {
+      await _waitOut();
+      if (_isStale(generation)) return;
+      _started = true;
+      await _scrollTo(_target, generation);
+      if (_isStale(generation)) return;
+      if (widget.mode == TextScrollMode.bouncing && !_returning) {
+        _returning = true;
+        _rest = widget.pauseOnBounce ?? Duration.zero;
+        continue;
+      }
+      _scrollController.jumpTo(_position.minScrollExtent);
+      _returning = false;
+      _counter++;
+      if (_hasRoundsLeft) _rest = widget.pauseBetween ?? Duration.zero;
+    } while (_returning || _canScroll);
+    setState(() => _running = false);
   }
 
-  Future<bool> _animateEndless(int generation) async {
-    final ScrollPosition position = _scrollController.position;
-    if (position.maxScrollExtent <= 0) {
-      if (_endlessText != null) setState(() => _endlessText = null);
-      return true;
-    }
-
-    if (_endlessText == null) {
-      setState(() {
-        _originalTextWidth =
-            position.maxScrollExtent + position.viewportDimension;
-        _endlessText =
-            widget.text +
-            '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-            widget.text;
-      });
-      return false;
-    }
-
-    final double singleRoundExtent =
-        position.maxScrollExtent +
-        position.viewportDimension -
-        _originalTextWidth!;
-    final Duration duration = _getDuration(singleRoundExtent);
-    if (duration <= Duration.zero) {
-      return widget.velocity.pixelsPerSecond.dx <= 0;
-    }
-
-    await _scrollController.animateTo(
-      singleRoundExtent,
-      duration: duration,
-      curve: Curves.linear,
-    );
-    if (_isStale(generation)) return false;
-    _scrollController.jumpTo(position.minScrollExtent);
-    await _wait(widget.pauseBetween);
-    return !_isStale(generation);
+  double _target() {
+    if (widget.mode == TextScrollMode.endless) return _box.roundExtent;
+    return _returning ? _position.minScrollExtent : _position.maxScrollExtent;
   }
 
-  Future<bool> _animateBouncing(int generation) async {
-    final ScrollPosition position = _scrollController.position;
-    final double maxExtent = position.maxScrollExtent;
-    final double minExtent = position.minScrollExtent;
-    final Duration duration = _getDuration(maxExtent - minExtent);
-    if (duration <= Duration.zero) return true;
-
-    await _scrollController.animateTo(
-      maxExtent,
-      duration: duration,
-      curve: Curves.linear,
-    );
-    if (_isStale(generation)) return false;
-    await _wait(widget.pauseOnBounce);
-    if (_isStale(generation)) return false;
-    await _scrollController.animateTo(
-      minExtent,
-      duration: duration,
-      curve: Curves.linear,
-    );
-    if (_isStale(generation)) return false;
-    await _wait(widget.pauseBetween);
-    return !_isStale(generation);
+  /// Scrolls until [target] is reached, also when it moves or when something
+  /// else stops the scroll on the way. Takes a frame at least, so that no loop
+  /// around it can freeze the app.
+  Future<void> _scrollTo(double Function() target, int generation) async {
+    do {
+      final Duration frame = _now;
+      final double distance = (target() - _position.pixels).abs();
+      if (distance > _tolerance) {
+        await _scrollController.animateTo(
+          target(),
+          duration: Duration(
+            milliseconds: (distance * 1000 / widget.velocity.pixelsPerSecond.dx)
+                .clamp(1, const Duration(days: 365).inMilliseconds)
+                .round(),
+          ),
+          curve: Curves.linear,
+        );
+      }
+      if (_isStale(generation)) return;
+      if (frame == _now) {
+        await _nextFrame();
+      }
+    } while (!_isStale(generation) && _differ(target(), _position.pixels));
   }
 
-  Future<void> _wait(Duration? duration) {
-    if (duration == null) return Future.value();
+  Future<void> _waitOut() {
+    if (!_isResting) return Future.value();
     final completer = Completer<void>();
-    late final Timer timer;
-    timer = Timer(duration, () {
-      _waits.remove(timer);
+    _restedFrom = _now;
+    // The app's first frame has no time yet.
+    if (_restedFrom == Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _restedFrom = _now);
+    }
+    _pause = Timer(_rest, () {
+      _rest = Duration.zero;
       completer.complete();
     });
-    _waits.add(timer);
     return completer.future;
   }
 
-  Duration _getDuration(double extent) {
-    final double velocity = widget.velocity.pixelsPerSecond.dx;
-    if (velocity <= 0 || extent <= 0) return Duration.zero;
-
-    return Duration(milliseconds: max(1, (extent * 1000 / velocity).round()));
+  Future<void> _nextFrame() {
+    final completer = Completer<void>();
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => completer.complete())
+      ..scheduleFrame();
+    return completer.future;
   }
 
   bool _onMetricsChanged(ScrollMetricsNotification notification) {
-    if (notification.depth == 0 && _textMinWidth == null) {
-      setState(() => _textMinWidth = notification.metrics.viewportDimension);
+    if (notification.depth != 0) return false;
+    if (_box.overflows != _overflowed ||
+        _box.overflows && _differ(_box.textWidth, _textWidth!) ||
+        _running && _differ(_box.roundExtent, _roundExtent)) {
+      _reset();
+      _resume();
+      return false;
     }
+    if (_isResting &&
+        _returning &&
+        _differ(_position.maxScrollExtent, _position.pixels)) {
+      _returning = false;
+      _rest = Duration.zero;
+      _resume();
+      return false;
+    }
+    _run();
     return false;
   }
 
-  void _restart() {
-    final int generation = ++_generation;
+  /// Holds the scroll while the text is not painted, e.g. in a list row that is
+  /// kept alive off screen.
+  void _onScroll() {
+    if (!_running || _ticked == _now) return;
+    if (!_isSeen) _resumeAfterLayout();
+    _ticked = _now;
+  }
+
+  void _onPaint() {
+    if (!_isSeen && !_running) _resumeAfterLayout();
+    _painted = _now;
+  }
+
+  void _reset() {
+    if (_started) _rest = Duration.zero;
     _counter = 0;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_isStale(generation)) return;
-      if (_hasDimensions) {
-        _scrollController.jumpTo(_scrollController.position.minScrollExtent);
-      }
-      _running = false;
-    });
-    _endlessText = null;
+    _returning = false;
+    _rewind = true;
+  }
+
+  void _resumeAfterLayout() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _resume();
+      });
+
+  void _resume() {
+    _generation++;
+    if (_pause?.isActive ?? false) {
+      _pause!.cancel();
+      if (_restedFrom > Duration.zero) _rest -= _now - _restedFrom;
+    }
+    _running = false;
+    if (!_scrollController.hasClients || !_position.hasContentDimensions) {
+      return;
+    }
+    _scrollController.jumpTo(
+      _rewind || !_canScroll ? _position.minScrollExtent : _position.pixels,
+    );
+    _rewind = false;
+    _textWidth = _box.textWidth;
+    setState(() => _overflowed = _box.overflows);
+    _run();
   }
 
   bool get _hasRoundsLeft {
@@ -569,10 +578,224 @@ class _TextScrollState extends State<TextScroll> {
     return maxReps == null || _counter < maxReps;
   }
 
+  bool get _canScroll =>
+      _hasRoundsLeft &&
+      _box.overflows &&
+      widget.velocity.pixelsPerSecond.dx > 0 &&
+      (widget.mode == TextScrollMode.bouncing || _box.roundExtent > 0);
+
+  bool get _isResting => _rest > Duration.zero;
+
+  /// Whether the text was painted since the scroll last moved it.
+  bool get _isSeen => _painted >= _ticked;
+
+  Duration get _now => WidgetsBinding.instance.currentSystemFrameTimeStamp;
+
   bool _isStale(int generation) => generation != _generation || !mounted;
 
-  bool get _hasDimensions =>
-      _scrollController.hasClients && _scrollController.position.haveDimensions;
+  bool _differ(double a, double b) => (a - b).abs() > _tolerance;
+
+  ScrollPosition get _position => _scrollController.position;
+
+  _RenderTextBox get _box =>
+      _boxKey.currentContext!.findRenderObject()! as _RenderTextBox;
+}
+
+/// The hidden width, in logical pixels, that is not worth scrolling for.
+const double _tolerance = 0.5;
+
+/// Moves by the widget only, and stops at the ends on every platform.
+class _TextScrollPhysics extends NeverScrollableScrollPhysics {
+  const _TextScrollPhysics({super.parent = const ClampingScrollPhysics()});
+
+  @override
+  _TextScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      _TextScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  Tolerance toleranceFor(ScrollMetrics metrics) =>
+      const Tolerance(distance: _tolerance);
+}
+
+/// Hands the constraints from above the scroll view down to the [_TextBox] in it.
+class _AvailableSpace extends SingleChildRenderObjectWidget {
+  const _AvailableSpace({required this.available, required super.child});
+
+  final ValueNotifier<BoxConstraints> available;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAvailableSpace(available);
+}
+
+class _RenderAvailableSpace extends RenderProxyBox {
+  _RenderAvailableSpace(this.available);
+
+  final ValueNotifier<BoxConstraints> available;
+
+  @override
+  void performLayout() {
+    invokeLayoutCallback<BoxConstraints>((constraints) {
+      available.value = constraints;
+    });
+    super.performLayout();
+    // The callback drops the record that a parent measured the text, and a change
+    // in it would then stop here. Asking again restores it.
+    getMaxIntrinsicHeight(double.infinity);
+  }
+}
+
+enum _TextSlot { text, loop }
+
+/// Lays out [text], and shows [loop] in its place when the text doesn't fit the
+/// [available] width and [loops] is set. Both are measured in one layout, so the
+/// numbers always belong to what is on screen. To a parent that sizes itself by
+/// its content only [text] counts, so scrolling never widens the layout around it,
+/// and to a screen reader too, so it reads the text once.
+class _TextBox
+    extends SlottedMultiChildRenderObjectWidget<_TextSlot, RenderBox> {
+  const _TextBox({
+    super.key,
+    required this.available,
+    required this.onPaint,
+    required this.loops,
+    required this.text,
+    required this.loop,
+  });
+
+  final ValueNotifier<BoxConstraints> available;
+  final VoidCallback onPaint;
+  final bool loops;
+  final Widget text;
+  final Widget loop;
+
+  @override
+  Iterable<_TextSlot> get slots => _TextSlot.values;
+
+  @override
+  Widget childForSlot(_TextSlot slot) => switch (slot) {
+    _TextSlot.text => text,
+    _TextSlot.loop => loop,
+  };
+
+  @override
+  SlottedRenderObjectElement<_TextSlot, RenderBox> createElement() =>
+      _TextBoxElement(this);
+
+  @override
+  _RenderTextBox createRenderObject(BuildContext context) =>
+      _RenderTextBox(available, onPaint, loops);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTextBox renderObject) {
+    renderObject.loops = loops;
+  }
+}
+
+/// Keeps the hidden child out of widget test finders.
+class _TextBoxElement extends SlottedRenderObjectElement<_TextSlot, RenderBox> {
+  _TextBoxElement(_TextBox super.widget);
+
+  @override
+  void debugVisitOnstageChildren(ElementVisitor visitor) {
+    final RenderBox shown = (renderObject as _RenderTextBox)._shown;
+    visitChildren((child) {
+      if (child.findRenderObject() == shown) visitor(child);
+    });
+  }
+}
+
+class _RenderTextBox extends RenderBox
+    with SlottedContainerRenderObjectMixin<_TextSlot, RenderBox> {
+  _RenderTextBox(this.available, this.onPaint, this._loops);
+
+  final ValueNotifier<BoxConstraints> available;
+  final VoidCallback onPaint;
+
+  bool _loops;
+  set loops(bool value) {
+    if (value == _loops) return;
+    _loops = value;
+    markNeedsLayout();
+  }
+
+  /// The width of the text shown once.
+  double textWidth = 0;
+
+  bool overflows = false;
+
+  /// The distance from the text to its copy, zero while there is no copy.
+  double roundExtent = 0;
+
+  RenderBox get _text => childForSlot(_TextSlot.text)!;
+
+  RenderBox get _loop => childForSlot(_TextSlot.loop)!;
+
+  RenderBox get _shown => roundExtent > 0 ? _loop : _text;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    available.addListener(markNeedsLayout);
+  }
+
+  @override
+  void detach() {
+    available.removeListener(markNeedsLayout);
+    super.detach();
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _text.getMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _text.getMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      _text.getMinIntrinsicHeight(double.infinity);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      _text.getMaxIntrinsicHeight(double.infinity);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _text.getDryLayout(constraints);
+
+  @override
+  void performLayout() {
+    final BoxConstraints(:minWidth, :maxWidth) = available.value;
+    _text.layout(constraints, parentUsesSize: true);
+    textWidth = _text.size.width;
+    overflows = maxWidth > 0 && textWidth > maxWidth + _tolerance;
+    _loop.layout(
+      _loops && overflows ? constraints : BoxConstraints.tight(Size.zero),
+      parentUsesSize: true,
+    );
+    final double extent = _loop.size.width - textWidth;
+    roundExtent = extent > _tolerance ? extent : 0;
+    final double width = max(minWidth, _loop.size.width);
+    if (textWidth < width) {
+      _text.layout(constraints.tighten(width: width), parentUsesSize: true);
+    }
+    size = _shown.size;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    onPaint();
+    context.paintChild(_shown, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      _shown.hitTest(result, position: position);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) => visitor(_text);
 }
 
 /// Animation types for [TextScroll] widget.
