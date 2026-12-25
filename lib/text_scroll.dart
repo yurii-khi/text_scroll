@@ -43,6 +43,7 @@ class TextScroll extends StatefulWidget {
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
     this.userScrollWhenDone = false,
+    this.rampDuration,
   });
 
   /// The text string, that would be scrolled.
@@ -292,6 +293,24 @@ class TextScroll extends StatefulWidget {
   /// ```
   final bool userScrollWhenDone;
 
+  /// Time to reach full [velocity] from a standstill, and to slow down to one.
+  ///
+  /// In [TextScrollMode.endless] the text stands still before the first round,
+  /// after the last one, and at every [pauseBetween]. In
+  /// [TextScrollMode.bouncing] it also does at both ends.
+  ///
+  /// Default is `null`, full speed at once.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   rampDuration: Duration(milliseconds: 800),
+  /// )
+  /// ```
+  final Duration? rampDuration;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -311,6 +330,7 @@ class _TextScrollState extends State<TextScroll> {
   bool? _overflowed;
   bool _held = false;
   bool _running = false;
+  bool _atRest = true;
   bool _returning = false;
   bool _rewind = false;
   int _counter = 0;
@@ -474,6 +494,7 @@ class _TextScrollState extends State<TextScroll> {
     if (!mounted || _held || _running || !_canScroll) return;
     if (_delay?.isActive ?? false) return;
     _running = true;
+    _atRest = true;
     _roundExtent = _box.roundExtent;
     final int generation = _generation;
     do {
@@ -482,6 +503,7 @@ class _TextScrollState extends State<TextScroll> {
           : _animateEndless(generation));
       if (_isStale(generation)) return;
       _counter++;
+      _atRest = false;
       if (!_hasRoundsLeft) break;
       await _wait(widget.pauseBetween);
       if (_isStale(generation)) return;
@@ -490,7 +512,13 @@ class _TextScrollState extends State<TextScroll> {
   }
 
   Future<void> _animateEndless(int generation) async {
-    await _scrollTo(() => _box.roundExtent, generation);
+    final bool pauses = widget.pauseBetween != null;
+    await _scrollTo(
+      () => _box.roundExtent,
+      generation,
+      speedUp: pauses || _atRest,
+      slowDown: pauses || _counter + 1 == widget.numberOfReps,
+    );
     if (_isStale(generation)) return;
     _scrollController.jumpTo(_position.minScrollExtent);
   }
@@ -513,20 +541,35 @@ class _TextScrollState extends State<TextScroll> {
   /// Scrolls until [target] is reached, also when it moves or when something
   /// else stops the scroll on the way. Takes a frame at least, so that no loop
   /// around it can freeze the app.
-  Future<void> _scrollTo(double Function() target, int generation) async {
+  Future<void> _scrollTo(
+    double Function() target,
+    int generation, {
+    bool speedUp = true,
+    bool slowDown = true,
+  }) async {
     do {
       final Duration frame =
           WidgetsBinding.instance.currentSystemFrameTimeStamp;
       final double distance = (target() - _position.pixels).abs();
       if (distance > _tolerance) {
+        final Duration cruise = Duration(
+          milliseconds: (distance * 1000 / widget.velocity.pixelsPerSecond.dx)
+              .clamp(1, const Duration(days: 365).inMilliseconds)
+              .round(),
+        );
+        final Duration ramp = widget.rampDuration ?? Duration.zero;
+        final int ramps = (speedUp ? 1 : 0) + (slowDown ? 1 : 0);
+        final Duration ramping = ramp * ramps;
+        final Duration duration = ramping > cruise * 2
+            ? cruise * 2
+            : cruise + ramping * 0.5;
+        final double share = ramps == 0
+            ? 0
+            : min(ramp.inMicroseconds / duration.inMicroseconds, 1 / ramps);
         await _scrollController.animateTo(
           target(),
-          duration: Duration(
-            milliseconds: (distance * 1000 / widget.velocity.pixelsPerSecond.dx)
-                .clamp(1, const Duration(days: 365).inMilliseconds)
-                .round(),
-          ),
-          curve: Curves.linear,
+          duration: duration,
+          curve: _RampCurve(speedUp ? share : 0, slowDown ? share : 0),
         );
       }
       if (_isStale(generation)) return;
@@ -614,6 +657,23 @@ class _TextScrollState extends State<TextScroll> {
 
   _RenderTextBox get _box =>
       _boxKey.currentContext!.findRenderObject()! as _RenderTextBox;
+}
+
+/// Gains speed evenly over the first [up] of the time, keeps it, and loses it
+/// evenly over the last [down] of the time.
+class _RampCurve extends Curve {
+  const _RampCurve(this.up, this.down);
+
+  final double up;
+  final double down;
+
+  @override
+  double transformInternal(double t) {
+    final double speed = 1 / (1 - up / 2 - down / 2);
+    if (t < up) return speed * t * t / (2 * up);
+    if (t > 1 - down) return 1 - speed * (1 - t) * (1 - t) / (2 * down);
+    return speed * (t - up / 2);
+  }
 }
 
 /// The hidden width, in logical pixels, that is not worth scrolling for.

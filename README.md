@@ -72,6 +72,7 @@ TextScroll(
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
 | `fadeBorderVisibility` | `FadeBorderVisibility.auto` | `auto` fades only text that doesn't fit; `always` fades any text. |
 | `userScrollWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`. |
+| `rampDuration` | none | Time to reach full speed from a standstill, and to slow down to one. |
 
 ## Changing parameters
 
