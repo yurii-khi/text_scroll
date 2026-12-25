@@ -2015,6 +2015,156 @@ void main() {
     });
   });
 
+  group('keepPositionOnTextChange (#37)', () {
+    TextScroll keep(
+      String content, {
+      TextScrollMode mode = TextScrollMode.endless,
+      Duration? pause,
+      int? reps,
+    }) => TextScroll(
+      content,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      numberOfReps: reps,
+      pauseOnBounce: pause,
+      keepPositionOnTextChange: true,
+    );
+    final longer = '${text}UVWXYZ';
+
+    testWidgets('a countdown of one width never breaks the scroll', (
+      tester,
+    ) async {
+      await mount(tester, keep('ABCDEFGHIJKLMNOPQ 99'));
+      final offsets = <double>[];
+      for (var i = 98; i > 58; i--) {
+        await mount(tester, keep('ABCDEFGHIJKLMNOPQ $i'));
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 100)));
+      }
+
+      expect(maxOf(offsets), closeTo(210, 6));
+      expect(jumpBacks(offsets), 1);
+      expect(shown(tester), startsWith('ABCDEFGHIJKLMNOPQ 59'));
+    });
+
+    testWidgets('without it the same countdown restarts every time', (
+      tester,
+    ) async {
+      final offsets = <double>[];
+      for (var i = 9; i > 0; i--) {
+        await mount(tester, scroll(content: 'ABCDEFGHIJKLMNOPQR $i'));
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 400)));
+      }
+
+      expect(maxOf(offsets), lessThan(45));
+    });
+
+    testWidgets('endless: a longer text moves on and gets a longer round', (
+      tester,
+    ) async {
+      await mount(tester, keep(text));
+      final offsets = await sample(tester, second);
+      await mount(tester, keep(longer));
+      offsets.addAll(await sample(tester, const Duration(seconds: 4)));
+
+      expect(shown(tester), '$longer\u00A0$longer');
+      expect(maxOf(offsets), closeTo(270, 6));
+      expect(jumpBacks(offsets), 1);
+      final steps = [for (var i = 5; i < 45; i++) offsets[i] - offsets[i - 1]];
+      expect(steps.where((s) => (s - 5).abs() > 0.5), hasLength(lessThan(2)));
+    });
+
+    testWidgets('endless: a shorter text keeps its place in the round', (
+      tester,
+    ) async {
+      await mount(tester, keep(longer));
+      await sample(tester, const Duration(milliseconds: 2500));
+      final before = offset(tester);
+      expect(before, greaterThan(210));
+      await mount(tester, keep(text));
+      await tester.pump();
+      expect(offset(tester), closeTo(before - 210, 1));
+
+      await sample(tester, second);
+      expect(offset(tester), closeTo(before - 110, 6));
+    });
+
+    testWidgets('bouncing: goes on in its direction to the new end', (
+      tester,
+    ) async {
+      await mount(tester, keep(text, mode: TextScrollMode.bouncing));
+      await sample(tester, const Duration(milliseconds: 500));
+      await mount(tester, keep(longer, mode: TextScrollMode.bouncing));
+      final out = await sample(tester, const Duration(milliseconds: 1800));
+      expect(maxOf(out), closeTo(160, 5));
+
+      final before = offset(tester);
+      await mount(tester, keep(text, mode: TextScrollMode.bouncing));
+      final back = await sample(tester, const Duration(milliseconds: 500));
+      expect(back.first, lessThan(before));
+      expect(jumpBacks(back), back.length - 1);
+    });
+
+    testWidgets('text that starts to fit stops, and one that stops scrolls', (
+      tester,
+    ) async {
+      for (final mode in TextScrollMode.values) {
+        await mount(tester, keep(text, mode: mode));
+        await sample(tester, second);
+        await mount(tester, keep('ABC', mode: mode));
+        await tester.pump();
+        expect(await sample(tester, second), everyElement(0));
+        expect(shown(tester), 'ABC');
+
+        await mount(tester, keep(text, mode: mode));
+        expect(maxOf(await sample(tester, second)), greaterThan(50));
+      }
+    });
+
+    testWidgets('numberOfReps counts on through a change', (tester) async {
+      await mount(tester, keep(text, reps: 1));
+      final offsets = await sample(tester, second);
+      await mount(tester, keep(longer, reps: 1));
+      offsets.addAll(await sample(tester, const Duration(seconds: 5)));
+
+      expect(jumpBacks(offsets), 1);
+      expect(offsets.last, 0);
+    });
+
+    testWidgets('a change during pauseOnBounce keeps the pause', (
+      tester,
+    ) async {
+      Widget paused(String content) =>
+          keep(content, mode: TextScrollMode.bouncing, pause: second);
+      await mount(tester, paused(text));
+      await sample(tester, const Duration(milliseconds: 1500));
+      expect(offset(tester), 100);
+      await mount(tester, paused(longer));
+      final offsets = await sample(tester, const Duration(milliseconds: 1600));
+
+      expect(offsets.take(8), everyElement(100));
+      expect(offsets.last, 160);
+    });
+  });
+
+  testWidgets('keeps its place, also when changed as the text is doubled', (
+    tester,
+  ) async {
+    TextScroll keep(String content) => TextScroll(
+      content,
+      style: style,
+      velocity: velocity,
+      keepPositionOnTextChange: true,
+    );
+    await mount(tester, keep(text));
+    await mount(tester, keep('${text}UVWXYZ'));
+
+    expect(
+      maxOf(await sample(tester, const Duration(seconds: 4))),
+      closeTo(270, 6),
+    );
+  });
+
   group('dispose', () {
     testWidgets('unmounting mid-scroll leaves no timer running', (
       tester,

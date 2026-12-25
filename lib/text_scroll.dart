@@ -45,6 +45,7 @@ class TextScroll extends StatefulWidget {
     this.userScrollWhenDone = false,
     this.rampDuration,
     this.fadedBorderExtent,
+    this.keepPositionOnTextChange = false,
   }) : textSpan = null;
 
   /// Scrolls a span tree, e.g. words in different styles or an inline icon.
@@ -85,6 +86,7 @@ class TextScroll extends StatefulWidget {
     this.userScrollWhenDone = false,
     this.rampDuration,
     this.fadedBorderExtent,
+    this.keepPositionOnTextChange = false,
   }) : text = '';
 
   /// The span tree to scroll in place of [text], see [TextScroll.rich].
@@ -370,6 +372,21 @@ class TextScroll extends StatefulWidget {
   /// ```
   final double? fadedBorderExtent;
 
+  /// Lets the text go on from where it is when only [text] changes, instead of
+  /// restarting from the start. For text with a changing value, like a countdown.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'The stream starts in $secondsLeft seconds, stay with us. ',
+  ///   keepPositionOnTextChange: true,
+  /// )
+  /// ```
+  final bool keepPositionOnTextChange;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
@@ -417,8 +434,10 @@ class _TextScrollState extends State<TextScroll> {
     final Paint paint = Paint();
     TextStyle layoutOf(TextStyle? style) => (style ?? const TextStyle())
         .copyWith(foreground: paint, background: paint);
-    if (widget.text != oldWidget.text ||
-        widget.textSpan?.toPlainText() != oldWidget.textSpan?.toPlainText() ||
+    final bool textChanged =
+        widget.text != oldWidget.text ||
+        widget.textSpan?.toPlainText() != oldWidget.textSpan?.toPlainText();
+    if (textChanged && !widget.keepPositionOnTextChange ||
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
@@ -426,7 +445,12 @@ class _TextScrollState extends State<TextScroll> {
             RenderComparison.layout) {
       _reset();
       _resumeAfterLayout();
-    } else if (widget.userScrollWhenDone &&
+      return;
+    }
+    if (textChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goOnWithNewText());
+    }
+    if (widget.userScrollWhenDone &&
         _hasRoundsLeft &&
         oldWidget.numberOfReps != null &&
         _counter >= oldWidget.numberOfReps!) {
@@ -584,6 +608,23 @@ class _TextScrollState extends State<TextScroll> {
     return (
       strength(min(_position.extentBefore, untilHome)),
       strength(_position.extentAfter),
+    );
+  }
+
+  /// Keeps the place in the round. A jump stops the scroll under way, which then
+  /// goes on to the new end.
+  void _goOnWithNewText() {
+    if (!mounted ||
+        _overflowed != true ||
+        !_box.overflows ||
+        !_differ(_box.textWidth, _textWidth!)) {
+      return;
+    }
+    _textWidth = _box.textWidth;
+    final double round = _roundExtent = _box.roundExtent;
+    final double pixels = _position.pixels;
+    _scrollController.jumpTo(
+      round > 0 && pixels > round ? pixels % round : pixels,
     );
   }
 

@@ -90,10 +90,11 @@ TextScroll.rich(
 | `fadedBorderExtent` | none | Width of the fade in pixels, instead of `fadedBorderWidth`. |
 | `userScrollWhenDone` | `false` | Lets the user drag the text after the last round of `numberOfReps`. |
 | `rampDuration` | none | Time to reach full speed from a standstill, and to slow down to one. |
+| `keepPositionOnTextChange` | `false` | Goes on from the same place when only `text` changes, instead of restarting. |
 
 ## Changing parameters
 
-`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, and when anything else changes the text's width, such as the text scale. A change in color only does not restart. When its own width changes, it stops once the text fits and starts once it doesn't. While `TickerMode` is off it holds its place. Pauses and timers are cancelled when the widget is disposed.
+`TextScroll` restarts from the start when `text`, `mode`, `velocity`, `intervalSpaces` or a layout-changing `style` changes, and when anything else changes the text's width, such as the text scale. With `keepPositionOnTextChange` a new `text` alone goes on from the same place. A change in color only does not restart. When its own width changes, it stops once the text fits and starts once it doesn't. While `TickerMode` is off it holds its place. Pauses and timers are cancelled when the widget is disposed.
 
 ## See also
 
