@@ -6,23 +6,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:text_scroll/text_scroll.dart';
 
 import 'readme_demo.dart';
 
-const size = Size(420, 330);
-const frameInterval = Duration(milliseconds: 100);
-const frameCount = 70;
-const tapAtFrame = 20;
-const output = '../doc/demo.gif';
+const frameInterval = Duration(milliseconds: 80);
 
 Future<void> loadRoboto() {
-  final font = File(
-    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
-  );
-  return (FontLoader(
-    'Roboto',
-  )..addFont(font.readAsBytes().then(ByteData.sublistView))).load();
+  final dir =
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+  final loader = FontLoader('Roboto');
+  for (final name in [
+    'Roboto-Regular.ttf',
+    'Roboto-Medium.ttf',
+    'Roboto-Bold.ttf',
+  ]) {
+    loader.addFont(File('$dir/$name').readAsBytes().then(ByteData.sublistView));
+  }
+  return loader.load();
 }
 
 Future<img.Image> capture(WidgetTester tester, GlobalKey boundary) async {
@@ -41,32 +41,60 @@ Future<img.Image> capture(WidgetTester tester, GlobalKey boundary) async {
   return frame!;
 }
 
+Future<void> recordGif(
+  WidgetTester tester, {
+  required Widget widget,
+  required Size size,
+  required int frameCount,
+  required int numColors,
+  required String output,
+}) async {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  final boundary = GlobalKey();
+  await tester.pumpWidget(RepaintBoundary(key: boundary, child: widget));
+
+  final encoder = img.GifEncoder(
+    repeat: 0,
+    delay: frameInterval.inMilliseconds ~/ 10,
+    numColors: numColors,
+    quantizerType: img.QuantizerType.octree,
+    dither: img.DitherKernel.none,
+  );
+  for (var i = 0; i < frameCount; i++) {
+    await tester.pump(frameInterval);
+    encoder.addFrame(await capture(tester, boundary));
+  }
+  // Dispose timers cleanly before test ends.
+  await tester.pumpWidget(const SizedBox.shrink());
+  File(output).writeAsBytesSync(encoder.finish()!);
+}
+
 void main() {
-  testWidgets('render the README demo', (tester) async {
+  testWidgets('render the README hero demo', (tester) async {
     await tester.runAsync(loadRoboto);
-    WidgetsApp.debugAllowBannerOverride = false;
-    tester.view
-      ..physicalSize = size
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final boundary = GlobalKey();
-    await tester.pumpWidget(
-      RepaintBoundary(key: boundary, child: const MyApp()),
+    await recordGif(
+      tester,
+      widget: const HeroDemoApp(),
+      size: const Size(560, 200),
+      frameCount: 70,
+      numColors: 24,
+      output: '../doc/demo.gif',
     );
+  });
 
-    final encoder = img.GifEncoder(
-      repeat: 0,
-      delay: frameInterval.inMilliseconds ~/ 10,
+  testWidgets('render the README options preview', (tester) async {
+    await tester.runAsync(loadRoboto);
+    await recordGif(
+      tester,
+      widget: const OptionsDemoApp(),
+      size: const Size(560, 154),
+      frameCount: 75,
       numColors: 16,
-      quantizerType: img.QuantizerType.octree,
-      dither: img.DitherKernel.none,
+      output: '../doc/options.gif',
     );
-    for (var i = 0; i < frameCount; i++) {
-      if (i == tapAtFrame) await tester.tap(find.byType(TextScroll).last);
-      await tester.pump(frameInterval);
-      encoder.addFrame(await capture(tester, boundary));
-    }
-    File(output).writeAsBytesSync(encoder.finish()!);
   });
 }
