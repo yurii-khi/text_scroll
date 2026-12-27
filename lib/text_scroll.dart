@@ -248,8 +248,8 @@ class TextScroll extends StatefulWidget {
   final Velocity velocity;
 
   /// Allows users to select provided [text] with a mouse or a long press, and
-  /// copy it with the keyboard. For the platform's own handles and copy menu on
-  /// touch screens, leave this off and put a `SelectionArea` around the widget.
+  /// copy it with the keyboard. For selection handles, or a copy menu on any
+  /// platform, leave this off and put a `SelectionArea` around the widget.
   ///
   /// Default is `false`.
   ///

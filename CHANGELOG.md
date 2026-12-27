@@ -1,8 +1,12 @@
 ## 0.4.0
 
 Changes that may need a hand edit when upgrading from 0.3.0:
-* **`selectable: true` on touch screens:** `TextScroll` no longer depends on Material, so `selectable: true` no longer shows selection handles or a copy menu on touch screens. Leave `selectable` off and wrap `TextScroll` in a `SelectionArea` if you need them.
-* **Widget tests:** endless text that doesn't fit is followed by its copy from the first frame on, so update `find.text(...)` checks on scrolling endless text to `find.textContaining(...)`.
+* **`selectable: true`:** `TextScroll` no longer depends on Material, so `selectable: true` no longer shows selection handles, or a copy menu on any platform (including right-click menus on macOS, Windows and Linux). Leave `selectable` off and wrap `TextScroll` in a `SelectionArea` if you need them.
+* **Widget tests — `pumpAndSettle()`:** overflowing text without a pause (`endless` without `pauseBetween`, or `bouncing` without `pauseBetween` or `pauseOnBounce`) now starts each round in the same frame, so `pumpAndSettle()` times out instead of settling after one round. Use `pump(duration)` instead, or set `numberOfReps` (or a pause, `paused: true`, or `TickerMode(enabled: false, ...)`).
+* **Widget tests — finders and `Text` inspection:**
+  * endless text that doesn't fit is followed by its copy from the first frame on, so update `find.text(...)` checks on scrolling endless text to `find.textContaining(...)`;
+  * `TextScroll` now builds `Text.rich`, so `tester.widget<Text>(...).data` is `null` for every text — read `text.textSpan!.toPlainText()` instead;
+  * `SelectableText` is no longer in the widget tree, so replace `find.byType(SelectableText)` with `find.byType(SelectableRegion)` or `find.byType(TextScroll)`.
 * **Exhaustive switches on `FadeBorderVisibility`:** add a case for the new `FadeBorderVisibility.whereHidden` value.
 
 New and fixed:

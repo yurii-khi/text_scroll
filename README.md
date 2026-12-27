@@ -84,7 +84,7 @@ TextScroll.rich(
 | `style` | none | The text's `TextStyle`. |
 | `textAlign` | none | Alignment when the text fits. |
 | `textDirection` | `TextDirection.ltr` | Text direction. Right-to-left text scrolls from left to right. |
-| `selectable` | `false` | Lets the user select the text while it stands still, with a mouse or a long press, and copy it with the keyboard. For handles and a copy menu on touch screens, put a `SelectionArea` around the widget instead. |
+| `selectable` | `false` | Lets the user select the text while it stands still, with a mouse or a long press, and copy it with the keyboard. For selection handles, or a copy menu on any platform, leave `selectable` off and put a `SelectionArea` around the widget instead. |
 | `fadedBorder` | `false` | Fades the text out towards the edges. |
 | `fadedBorderWidth` | `0.2` | Width of the fade, as a fraction of the widget's width; at most half when both sides fade. |
 | `fadeBorderSide` | `FadeBorderSide.both` | Which edges fade: `left`, `right` or `both`. |
