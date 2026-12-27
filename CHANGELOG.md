@@ -1,4 +1,11 @@
-## Unreleased
+## 0.4.0
+
+Changes that may need a hand edit when upgrading from 0.3.0:
+* **`selectable: true` on touch screens:** `TextScroll` no longer depends on Material, so `selectable: true` no longer shows selection handles or a copy menu on touch screens. Leave `selectable` off and wrap `TextScroll` in a `SelectionArea` if you need them.
+* **Widget tests:** endless text that doesn't fit is followed by its copy from the first frame on, so update `find.text(...)` checks on scrolling endless text to `find.textContaining(...)`.
+* **Exhaustive switches on `FadeBorderVisibility`:** add a case for the new `FadeBorderVisibility.whereHidden` value.
+
+New and fixed:
 * add `TextScroll.rich` for spans in different styles (#39)
 * add `rampDuration` for a smooth start and stop (#42)
 * add `draggableWhenDone`: drag the text after its last round (#48)
@@ -7,7 +14,6 @@
 * add `singleLine` to show line breaks as spaces
 * add `paused` and `respectReducedMotion`
 * add `absorbScrollNotifications` to keep the text's scroll notifications from the widgets around it
-* `selectable: true` no longer needs Material, and no longer shows handles or a copy menu on touch screens: put a `SelectionArea` around the widget for those
 * never show a scrollbar (#35)
 * start or stop scrolling when the widget's width changes, on a resize or a rotation (#40)
 * restart when the text scale, a `DefaultTextStyle`, a font that loads late or anything else changes the text's width
@@ -31,7 +37,6 @@
 * `fadedBorder`: fade the exact `fadedBorderWidth` on each side, at most half of the width when both sides fade
 * `fadedBorder`: work inside parents that ask for intrinsic sizes, and leave text that fits untouched after the first frame with `FadeBorderVisibility.auto`
 * scroll with the same physics on every platform
-* widget tests: endless text that doesn't fit is followed by its copy from the first frame on, so look for it with `find.textContaining`, not `find.text`
 
 ## 0.3.0
 * require Dart 3.11 and Flutter 3.41
