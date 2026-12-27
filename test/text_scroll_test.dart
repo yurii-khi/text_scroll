@@ -133,7 +133,8 @@ String shown(WidgetTester tester) => tester
     .widget<Text>(
       find.descendant(of: find.byType(TextScroll), matching: find.byType(Text)),
     )
-    .data!;
+    .textSpan!
+    .toPlainText();
 
 Future<List<double>> sample(WidgetTester tester, Duration total) async {
   final offsets = <double>[];
@@ -450,13 +451,11 @@ void main() {
     }
   });
 
-  testWidgets('selectable short text renders SelectableText at full width', (
-    tester,
-  ) async {
+  testWidgets('selectable short text renders at full width', (tester) async {
     await mount(tester, scroll(content: 'ABC', selectable: true));
     await tester.pump();
 
-    expect(tester.getSize(find.byType(SelectableText)).width, 100);
+    expect(tester.getSize(find.byType(Text)).width, 100);
   });
 
   group('updates', () {
@@ -752,10 +751,7 @@ void main() {
     await mount(tester, scroll(content: 'ABC', selectable: true));
     await sample(tester, second);
 
-    expect(
-      tester.widget<SelectableText>(find.byType(SelectableText)).data,
-      'ABC',
-    );
+    expect(shown(tester), 'ABC');
   });
 
   for (final direction in TextDirection.values) {
@@ -775,16 +771,7 @@ void main() {
         expect(nodes, findsOne);
         expect(
           nodes.evaluate().single,
-          selectable
-              ? isSemantics(
-                  value: text,
-                  isTextField: true,
-                  isMultiline: true,
-                  isReadOnly: true,
-                  isFocusable: true,
-                  isHidden: false,
-                )
-              : isSemantics(label: text, isHidden: false),
+          isSemantics(label: text, isHidden: false),
         );
         semantics.dispose();
       });
@@ -1499,13 +1486,11 @@ void main() {
 
   testWidgets('shows a single copy after the last round', (tester) async {
     await mount(tester, scroll(selectable: true, numberOfReps: 1));
-    String data() =>
-        tester.widget<SelectableText>(find.byType(SelectableText)).data!;
     await sample(tester, second);
-    expect(data(), '$text\u00A0$text');
+    expect(shown(tester), '$text\u00A0$text');
     await sample(tester, const Duration(seconds: 2));
 
-    expect(data(), text);
+    expect(shown(tester), text);
     expect(offset(tester), 0);
   });
 
@@ -1635,6 +1620,917 @@ void main() {
     );
   });
 
+  testWidgets('never shows a scrollbar (#35)', (tester) async {
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFFFFFFFF),
+        builder: (_, _) => Center(child: SizedBox(width: 100, child: scroll())),
+      ),
+    );
+    await sample(tester, second);
+
+    expect(find.byType(RawScrollbar), findsNothing);
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('selectable text selects with a mouse, without Material', (
+    tester,
+  ) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFFFFFFFF),
+        builder: (_, _) => Overlay(
+          initialEntries: [
+            OverlayEntry(
+              builder: (_) => Center(
+                child: SizedBox(
+                  width: 100,
+                  child: scroll(content: 'ABC', selectable: true),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final start = tester.getTopLeft(find.byType(Text)) + const Offset(1, 5);
+    final mouse = await tester.startGesture(
+      start,
+      kind: ui.PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await mouse.moveTo(start + const Offset(60, 0));
+    await tester.pump();
+    await mouse.up();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(copied, ['ABC']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  group('draggableWhenDone (#48)', () {
+    TextScroll done(TextScrollMode mode, {int reps = 1, bool on = true}) =>
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          mode: mode,
+          numberOfReps: reps,
+          draggableWhenDone: on,
+        );
+
+    for (final mode in TextScrollMode.values) {
+      testWidgets('${mode.name}: only drags after the last round', (
+        tester,
+      ) async {
+        await mount(tester, done(mode));
+        await sample(tester, const Duration(milliseconds: 500));
+        final before = offset(tester);
+        await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+        expect(offset(tester), before);
+
+        await sample(tester, const Duration(seconds: 5));
+        expect(offset(tester), 0);
+        expect(shown(tester), text);
+        await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+        await tester.pumpAndSettle();
+        expect(offset(tester), greaterThan(30));
+
+        final left = offset(tester);
+        await sample(tester, second);
+        expect(offset(tester), left);
+      });
+
+      testWidgets('${mode.name}: raising numberOfReps starts from the start', (
+        tester,
+      ) async {
+        await mount(tester, done(mode));
+        await sample(tester, const Duration(seconds: 5));
+        await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+        await tester.pumpAndSettle();
+        await mount(tester, done(mode, reps: 2));
+        await tester.pump();
+        expect(offset(tester), 0);
+
+        final offsets = await sample(tester, const Duration(seconds: 5));
+        expect(maxOf(offsets), greaterThan(95));
+        expect(offsets.last, 0);
+      });
+    }
+
+    testWidgets('numberOfReps lowered and raised mid-round goes on', (
+      tester,
+    ) async {
+      TextScroll reps(int? value) => TextScroll(
+        text,
+        style: style,
+        velocity: velocity,
+        numberOfReps: value,
+        draggableWhenDone: true,
+      );
+      await mount(tester, reps(null));
+      await sample(tester, const Duration(seconds: 3));
+      await mount(tester, reps(1));
+      final before = (await sample(tester, tick)).last;
+      expect(before, greaterThan(50));
+      await mount(tester, reps(null));
+
+      expect((await sample(tester, tick)).last, closeTo(before + 5, 6));
+    });
+
+    testWidgets('drags with a mouse', (tester) async {
+      await mount(tester, done(TextScrollMode.endless));
+      await sample(tester, const Duration(seconds: 5));
+      await tester.drag(
+        find.byType(TextScroll),
+        const Offset(-60, 0),
+        kind: ui.PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+
+      expect(offset(tester), greaterThan(30));
+    });
+
+    testWidgets('off by default', (tester) async {
+      await mount(tester, done(TextScrollMode.endless, on: false));
+      await sample(tester, const Duration(seconds: 5));
+      await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+
+      expect(offset(tester), 0);
+    });
+  });
+
+  testWidgets('draggableWhenDone turned on after the last round', (
+    tester,
+  ) async {
+    for (final on in [false, true]) {
+      await mount(
+        tester,
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          numberOfReps: 1,
+          draggableWhenDone: on,
+        ),
+      );
+      await sample(tester, const Duration(seconds: 3));
+    }
+    await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+
+    expect(offset(tester), greaterThan(30));
+  });
+
+  group('rampDuration (#42)', () {
+    TextScroll ramped(
+      TextScrollMode mode, {
+      Duration ramp = second,
+      Duration? pause,
+      int? reps,
+    }) => TextScroll(
+      text,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      numberOfReps: reps,
+      pauseBetween: pause,
+      rampDuration: ramp,
+    );
+
+    List<double> steps(List<double> offsets) => [
+      for (var i = 1; i < offsets.length; i++) offsets[i] - offsets[i - 1],
+    ];
+
+    testWidgets('endless: speeds up once, then keeps full speed', (
+      tester,
+    ) async {
+      await mount(tester, ramped(TextScrollMode.endless));
+      final offsets = await sample(tester, const Duration(seconds: 6));
+      final moves = steps(offsets).where((s) => s > 0).toList();
+
+      expect(moves.first, lessThan(1));
+      expect(moves[10], closeTo(2.5, 0.6));
+      expect(
+        moves.skip(21).where((s) => (s - 5).abs() > 0.3),
+        hasLength(lessThan(4)),
+      );
+    });
+
+    testWidgets('endless: slows down before a pause', (tester) async {
+      await mount(tester, ramped(TextScrollMode.endless, pause: second));
+      final offsets = await sample(tester, const Duration(seconds: 4));
+      final top = offsets.indexOf(maxOf(offsets));
+
+      expect(offsets[top], closeTo(210, 1));
+      expect(offsets[top] - offsets[top - 1], lessThan(1));
+    });
+
+    testWidgets('bouncing: eases at both ends', (tester) async {
+      await mount(
+        tester,
+        ramped(
+          TextScrollMode.bouncing,
+          ramp: const Duration(milliseconds: 400),
+        ),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 2));
+      final top = offsets.indexOf(maxOf(offsets));
+
+      expect(offsets[top], closeTo(100, 0.5));
+      expect(offsets[top] - offsets[top - 2], lessThan(3));
+      expect(steps(offsets).reduce(max), closeTo(5, 0.1));
+    });
+
+    testWidgets('a trip shorter than its ramps still arrives', (tester) async {
+      await mount(
+        tester,
+        ramped(
+          TextScrollMode.bouncing,
+          ramp: const Duration(seconds: 10),
+          reps: 1,
+        ),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 5));
+
+      expect(maxOf(offsets), closeTo(100, 0.5));
+      expect(steps(offsets).reduce(max), lessThanOrEqualTo(5.1));
+      expect(offsets.last, 0);
+    });
+  });
+
+  group('fade in pixels (#36)', () {
+    TextScroll faded({
+      TextScrollMode mode = TextScrollMode.bouncing,
+      TextDirection textDirection = TextDirection.ltr,
+      FadeBorderVisibility visibility = FadeBorderVisibility.whereHidden,
+    }) => TextScroll(
+      '$text$text',
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      textDirection: textDirection,
+      delayBefore: second,
+      pauseOnBounce: second,
+      fadedBorder: true,
+      fadedBorderPixels: 20,
+      fadeBorderVisibility: visibility,
+    );
+    const edges = [0, 50, 99];
+    final faint = lessThan(16);
+
+    for (final width in [100.0, 200.0]) {
+      testWidgets('is as wide in a box of $width', (tester) async {
+        await mount(
+          tester,
+          faded(visibility: FadeBorderVisibility.auto),
+          width: width,
+        );
+
+        expect(await alphasAt(tester, [0, 10, 22]), [
+          faint,
+          closeTo(134, 10),
+          255,
+        ]);
+      });
+    }
+
+    testWidgets('whereHidden: clear where the text rests', (tester) async {
+      await mount(tester, faded());
+      expect(await alphasAt(tester, edges), [255, 255, faint]);
+
+      await sample(tester, const Duration(milliseconds: 1150));
+      expect(await alphasAt(tester, edges), [
+        inExclusiveRange(16, 250),
+        255,
+        faint,
+      ]);
+      await sample(tester, second);
+      expect(await alphasAt(tester, edges), [faint, 255, faint]);
+
+      await sample(tester, const Duration(milliseconds: 2500));
+      expect(offset(tester), 300);
+      expect(await alphasAt(tester, edges), [faint, 255, 255]);
+    });
+
+    testWidgets('whereHidden: rtl is clear on the right at the start', (
+      tester,
+    ) async {
+      await mount(tester, faded(textDirection: TextDirection.rtl));
+
+      expect(await alphasAt(tester, edges), [faint, 255, 255]);
+    });
+
+    testWidgets('whereHidden: endless clears before it jumps back', (
+      tester,
+    ) async {
+      await mount(tester, faded(mode: TextScrollMode.endless));
+      await tester.pump(const Duration(milliseconds: 1000));
+      await sample(tester, const Duration(milliseconds: 2000));
+      expect(await alphasAt(tester, edges), [faint, 255, faint]);
+      while (offset(tester) < 399) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      while (offset(tester) < 408) {
+        await tester.pump(const Duration(milliseconds: 5));
+      }
+
+      expect((await alphasAt(tester, [2])).single, greaterThan(200));
+    });
+  });
+
+  group('rich text (#39)', () {
+    InlineSpan title(String name, {double size = 10, Widget? icon}) => TextSpan(
+      text: 'ABCDEFGHIJ',
+      children: [
+        if (icon != null) WidgetSpan(child: icon),
+        TextSpan(
+          text: name,
+          style: TextStyle(fontSize: size),
+        ),
+      ],
+    );
+    TextScroll rich(
+      InlineSpan span, {
+      TextScrollMode mode = TextScrollMode.endless,
+      bool selectable = false,
+      bool fadedBorder = false,
+    }) => TextScroll.rich(
+      span,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      selectable: selectable,
+      fadedBorder: fadedBorder,
+    );
+
+    testWidgets('endless: a round covers the spans at their own sizes', (
+      tester,
+    ) async {
+      await mount(tester, rich(title('KLMNO', size: 20)));
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(shown(tester), 'ABCDEFGHIJKLMNO\u00A0ABCDEFGHIJKLMNO');
+      expect(maxOf(offsets), closeTo(210, 10));
+    });
+
+    testWidgets('bouncing: scrolls an inline widget to the end', (
+      tester,
+    ) async {
+      const icon = SizedBox(width: 50, height: 10);
+      await mount(
+        tester,
+        rich(title('KLMNO', icon: icon), mode: TextScrollMode.bouncing),
+      );
+      final offsets = await sample(tester, const Duration(seconds: 3));
+
+      expect(maxOf(offsets), closeTo(100, 0.5));
+    });
+
+    testWidgets('an equal span rebuilt does not disturb the scroll', (
+      tester,
+    ) async {
+      final offsets = <double>[];
+      for (var i = 0; i < 8; i++) {
+        await mount(tester, rich(title('KLMNO')));
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 200)));
+      }
+
+      expect(jumpBacks(offsets), lessThanOrEqualTo(1));
+      expect(maxOf(offsets), greaterThan(120));
+    });
+
+    testWidgets('a new text or size restarts', (tester) async {
+      await mount(tester, rich(title('KLMNO')));
+      for (final span in [title('VWXYZ'), title('VWXYZ', size: 30)]) {
+        await sample(tester, second);
+        expect(offset(tester), greaterThan(50));
+        await mount(tester, rich(span));
+        await tester.pump();
+        expect(offset(tester), 0);
+      }
+    });
+
+    testWidgets('selectable, faded, and read out once', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await mount(
+        tester,
+        rich(title('KLMNO'), selectable: true, fadedBorder: true),
+      );
+      final offsets = await sample(tester, second);
+
+      expect(maxOf(offsets), greaterThan(50));
+      expect(
+        find.semantics.byPredicate(
+          (node) => '${node.label}${node.value}'.contains('ABCDEFGHIJKLMNO'),
+        ),
+        findsOne,
+      );
+      semantics.dispose();
+    });
+  });
+
+  group('keepPositionOnTextChange (#37)', () {
+    TextScroll keep(
+      String content, {
+      TextScrollMode mode = TextScrollMode.endless,
+      Duration? pause,
+      int? reps,
+    }) => TextScroll(
+      content,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      numberOfReps: reps,
+      pauseOnBounce: pause,
+      keepPositionOnTextChange: true,
+    );
+    final longer = '${text}UVWXYZ';
+
+    testWidgets('a countdown of one width never breaks the scroll', (
+      tester,
+    ) async {
+      await mount(tester, keep('ABCDEFGHIJKLMNOPQ 99'));
+      final offsets = <double>[];
+      for (var i = 98; i > 58; i--) {
+        await mount(tester, keep('ABCDEFGHIJKLMNOPQ $i'));
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 100)));
+      }
+
+      expect(maxOf(offsets), closeTo(210, 6));
+      expect(jumpBacks(offsets), 1);
+      expect(shown(tester), startsWith('ABCDEFGHIJKLMNOPQ 59'));
+    });
+
+    testWidgets('without it the same countdown restarts every time', (
+      tester,
+    ) async {
+      final offsets = <double>[];
+      for (var i = 9; i > 0; i--) {
+        await mount(tester, scroll(content: 'ABCDEFGHIJKLMNOPQR $i'));
+        offsets.addAll(await sample(tester, const Duration(milliseconds: 400)));
+      }
+
+      expect(maxOf(offsets), lessThan(45));
+    });
+
+    testWidgets('endless: a longer text moves on and gets a longer round', (
+      tester,
+    ) async {
+      await mount(tester, keep(text));
+      final offsets = await sample(tester, second);
+      await mount(tester, keep(longer));
+      offsets.addAll(await sample(tester, const Duration(seconds: 4)));
+
+      expect(shown(tester), '$longer\u00A0$longer');
+      expect(maxOf(offsets), closeTo(270, 6));
+      expect(jumpBacks(offsets), 1);
+      final steps = [for (var i = 5; i < 45; i++) offsets[i] - offsets[i - 1]];
+      expect(steps.where((s) => (s - 5).abs() > 0.5), hasLength(lessThan(2)));
+    });
+
+    testWidgets('endless: a shorter text keeps its place in the round', (
+      tester,
+    ) async {
+      await mount(tester, keep(longer));
+      await sample(tester, const Duration(milliseconds: 2500));
+      final before = offset(tester);
+      expect(before, greaterThan(210));
+      await mount(tester, keep(text));
+      await tester.pump();
+      expect(offset(tester), closeTo(before - 210, 1));
+
+      await sample(tester, second);
+      expect(offset(tester), closeTo(before - 110, 6));
+    });
+
+    testWidgets('bouncing: goes on in its direction to the new end', (
+      tester,
+    ) async {
+      await mount(tester, keep(text, mode: TextScrollMode.bouncing));
+      await sample(tester, const Duration(milliseconds: 500));
+      await mount(tester, keep(longer, mode: TextScrollMode.bouncing));
+      final out = await sample(tester, const Duration(milliseconds: 1800));
+      expect(maxOf(out), closeTo(160, 5));
+
+      final before = offset(tester);
+      await mount(tester, keep(text, mode: TextScrollMode.bouncing));
+      final back = await sample(tester, const Duration(milliseconds: 500));
+      expect(back.first, lessThan(before));
+      expect(jumpBacks(back), back.length - 1);
+    });
+
+    testWidgets('text that starts to fit stops, and one that stops scrolls', (
+      tester,
+    ) async {
+      for (final mode in TextScrollMode.values) {
+        await mount(tester, keep(text, mode: mode));
+        await sample(tester, second);
+        await mount(tester, keep('ABC', mode: mode));
+        await tester.pump();
+        expect(await sample(tester, second), everyElement(0));
+        expect(shown(tester), 'ABC');
+
+        await mount(tester, keep(text, mode: mode));
+        expect(maxOf(await sample(tester, second)), greaterThan(50));
+      }
+    });
+
+    testWidgets('numberOfReps counts on through a change', (tester) async {
+      await mount(tester, keep(text, reps: 1));
+      final offsets = await sample(tester, second);
+      await mount(tester, keep(longer, reps: 1));
+      offsets.addAll(await sample(tester, const Duration(seconds: 5)));
+
+      expect(jumpBacks(offsets), 1);
+      expect(offsets.last, 0);
+    });
+
+    testWidgets('a change during pauseOnBounce pauses once, at the new end', (
+      tester,
+    ) async {
+      Widget paused(String content) =>
+          keep(content, mode: TextScrollMode.bouncing, pause: second);
+      await mount(tester, paused(text));
+      await sample(tester, const Duration(milliseconds: 1500));
+      expect(offset(tester), 100);
+      await mount(tester, paused(longer));
+      final offsets = await sample(tester, const Duration(milliseconds: 2500));
+
+      expect(longestRunAt(offsets, 100), lessThan(3));
+      expect(longestRunAt(offsets, 160), closeTo(20, 2));
+    });
+  });
+
+  testWidgets('keepPositionOnTextChange: a new text does not take the finger', (
+    tester,
+  ) async {
+    TextScroll keep(String content) => TextScroll(
+      content,
+      style: style,
+      velocity: velocity,
+      numberOfReps: 1,
+      draggableWhenDone: true,
+      keepPositionOnTextChange: true,
+    );
+    await mount(tester, keep(text));
+    await sample(tester, const Duration(seconds: 3));
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byType(TextScroll)),
+    );
+    await finger.moveBy(const Offset(-40, 0));
+    await tester.pump(tick);
+    final before = offset(tester);
+    await mount(tester, keep('${text}UV'));
+    await finger.moveBy(const Offset(-20, 0));
+    await tester.pump(tick);
+
+    expect(offset(tester), closeTo(before + 20, 1));
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('keeps its place, also when changed as the text is doubled', (
+    tester,
+  ) async {
+    TextScroll keep(String content) => TextScroll(
+      content,
+      style: style,
+      velocity: velocity,
+      keepPositionOnTextChange: true,
+    );
+    await mount(tester, keep(text));
+    await mount(tester, keep('${text}UVWXYZ'));
+
+    expect(
+      maxOf(await sample(tester, const Duration(seconds: 4))),
+      closeTo(270, 6),
+    );
+  });
+
+  group('singleLine', () {
+    for (final mode in TextScrollMode.values) {
+      testWidgets('${mode.name}: scrolls the lines as one', (tester) async {
+        await mount(
+          tester,
+          TextScroll(
+            'ABCDEFGH\n  IJKLMNOP\r\nQR\n',
+            style: style,
+            velocity: velocity,
+            mode: mode,
+            singleLine: true,
+          ),
+        );
+        expect(tester.getSize(find.byType(TextScroll)).height, 10);
+        final offsets = await sample(tester, const Duration(seconds: 3));
+
+        expect(shown(tester), startsWith('ABCDEFGH IJKLMNOP QR'));
+        expect(
+          maxOf(offsets),
+          closeTo(mode == TextScrollMode.endless ? 210 : 100, 6),
+        );
+      });
+    }
+
+    testWidgets('off by default', (tester) async {
+      await mount(tester, scroll(content: 'ABC\nDEF'));
+
+      expect(shown(tester), 'ABC\nDEF');
+      expect(tester.getSize(find.byType(TextScroll)).height, 20);
+    });
+  });
+
+  for (final (quiet, hears) in [(false, isPositive), (true, isZero)]) {
+    testWidgets(
+      'absorbScrollNotifications: $quiet, a listener around it hears the scroll or not',
+      (tester) async {
+        var heard = 0;
+        await mount(
+          tester,
+          NotificationListener<Notification>(
+            onNotification: (notification) {
+              if (notification is ScrollNotification ||
+                  notification is ScrollMetricsNotification) {
+                heard++;
+              }
+              return false;
+            },
+            child: TextScroll(
+              text,
+              style: style,
+              velocity: velocity,
+              absorbScrollNotifications: quiet,
+            ),
+          ),
+        );
+        final offsets = await sample(tester, const Duration(seconds: 3));
+
+        expect(maxOf(offsets), closeTo(210, 6));
+        expect(heard, hears);
+      },
+    );
+  }
+
+  group('paused', () {
+    TextScroll pausable(TextScrollMode mode, {bool paused = false}) =>
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          mode: mode,
+          paused: paused,
+        );
+
+    for (final (mode, before) in [
+      (TextScrollMode.endless, 500),
+      (TextScrollMode.bouncing, 500),
+      (TextScrollMode.bouncing, 1500),
+    ]) {
+      testWidgets('${mode.name}: holds at $before ms and goes on from there', (
+        tester,
+      ) async {
+        await mount(tester, pausable(mode));
+        final moving = await sample(tester, Duration(milliseconds: before));
+        final step = moving.last - moving[moving.length - 2];
+        await mount(tester, pausable(mode, paused: true));
+        final held = offset(tester);
+        expect(await sample(tester, second), everyElement(held));
+
+        await mount(tester, pausable(mode));
+        final after = await sample(tester, const Duration(milliseconds: 300));
+        expect(after.last - held, closeTo(step * 5, 6));
+      });
+    }
+
+    testWidgets('from the start: scrolls once it is lifted', (tester) async {
+      await mount(tester, pausable(TextScrollMode.endless, paused: true));
+      expect(await sample(tester, second), everyElement(0));
+
+      await mount(tester, pausable(TextScrollMode.endless));
+      expect(
+        maxOf(await sample(tester, const Duration(seconds: 3))),
+        closeTo(210, 6),
+      );
+    });
+  });
+
+  group('respectReducedMotion', () {
+    for (final (label, features) in [
+      ('disableAnimations', FakeAccessibilityFeatures(disableAnimations: true)),
+      ('reduceMotion', FakeAccessibilityFeatures(reduceMotion: true)),
+    ]) {
+      for (final respect in [true, false]) {
+        testWidgets('$respect under $label', (tester) async {
+          tester.platformDispatcher.accessibilityFeaturesTestValue = features;
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+          await mount(
+            tester,
+            TextScroll(
+              text,
+              style: style,
+              velocity: velocity,
+              respectReducedMotion: respect,
+            ),
+          );
+          final offsets = await sample(tester, second);
+
+          expect(maxOf(offsets), respect ? 0 : greaterThan(50));
+
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+          expect(maxOf(await sample(tester, second)), greaterThan(50));
+        });
+      }
+    }
+  });
+
+  testWidgets('paused after the last round adds no round', (tester) async {
+    for (final paused in [false, true, false]) {
+      await mount(
+        tester,
+        TextScroll(
+          text,
+          style: style,
+          velocity: velocity,
+          numberOfReps: 1,
+          pauseBetween: const Duration(seconds: 2),
+          paused: paused,
+        ),
+      );
+      await sample(tester, const Duration(milliseconds: 2600));
+      expect(offset(tester), 0);
+    }
+  });
+
+  group('options together', () {
+    TextScroll text20({
+      String content = text,
+      TextScrollMode mode = TextScrollMode.endless,
+      int? reps,
+      bool paused = false,
+      bool respectReducedMotion = false,
+      Duration? ramp,
+    }) => TextScroll(
+      content,
+      style: style,
+      velocity: velocity,
+      mode: mode,
+      numberOfReps: reps,
+      draggableWhenDone: true,
+      paused: paused,
+      respectReducedMotion: respectReducedMotion,
+      rampDuration: ramp,
+      keepPositionOnTextChange: true,
+    );
+    Future<void> drag(WidgetTester tester) async {
+      await tester.drag(find.byType(TextScroll), const Offset(-60, 0));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('drag and pause: a pause stops the scroll, not the finger '
+        'after the last round', (tester) async {
+      await mount(tester, text20(reps: 1));
+      await sample(tester, const Duration(milliseconds: 500));
+      await mount(tester, text20(reps: 1, paused: true));
+      final held = offset(tester);
+      await drag(tester);
+      expect(offset(tester), held);
+
+      await mount(tester, text20(reps: 1));
+      await sample(tester, const Duration(seconds: 3));
+      expect(offset(tester), 0);
+      await mount(tester, text20(reps: 1, paused: true));
+      await drag(tester);
+      final left = offset(tester);
+      expect(left, greaterThan(30));
+      await mount(tester, text20(reps: 1));
+      expect(await sample(tester, second), everyElement(left));
+    });
+
+    testWidgets('drag and pause: a round cut short while paused goes back to '
+        'the start', (tester) async {
+      await mount(tester, text20());
+      await sample(tester, second);
+      await mount(tester, text20(reps: 0));
+      await mount(tester, text20(reps: 0, paused: true));
+      await mount(tester, text20(reps: 0));
+
+      expect(await sample(tester, second), everyElement(0));
+    });
+
+    testWidgets('drag and reduced motion: draggable at once, starts over when '
+        'motion is back', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await mount(tester, text20(respectReducedMotion: true));
+      expect(await sample(tester, second), everyElement(0));
+      expect(shown(tester), text);
+      await drag(tester);
+      final left = offset(tester);
+      expect(left, greaterThan(30));
+      expect(await sample(tester, second), everyElement(left));
+
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      expect(offset(tester), 0);
+      expect(
+        maxOf(await sample(tester, const Duration(seconds: 3))),
+        closeTo(210, 6),
+      );
+    });
+
+    testWidgets('reduced motion in the middle of a round goes back to the '
+        'start', (tester) async {
+      await mount(tester, text20(respectReducedMotion: true));
+      await sample(tester, second);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pump();
+
+      expect(await sample(tester, second), everyElement(0));
+      expect(shown(tester), text);
+    });
+
+    for (final mode in TextScrollMode.values) {
+      testWidgets('${mode.name}: ramp and a kept place: a longer text does not '
+          'slow the scroll down', (tester) async {
+        await mount(tester, text20(mode: mode, ramp: second));
+        await sample(tester, const Duration(milliseconds: 1200));
+        final before = offset(tester);
+        await mount(
+          tester,
+          text20(content: '$text$text', mode: mode, ramp: second),
+        );
+        await sample(tester, const Duration(milliseconds: 300));
+
+        expect(offset(tester) - before, closeTo(30, 6));
+      });
+    }
+
+    testWidgets('ramp and pause: speeds up again from the held place', (
+      tester,
+    ) async {
+      await mount(tester, text20(ramp: second));
+      await sample(tester, const Duration(milliseconds: 1500));
+      await mount(tester, text20(ramp: second, paused: true));
+      await sample(tester, second);
+      final held = offset(tester);
+      await mount(tester, text20(ramp: second));
+      await sample(tester, const Duration(milliseconds: 200));
+
+      expect(offset(tester) - held, inExclusiveRange(0, 5));
+    });
+
+    testWidgets('fade and rich text: clear at the start, faded at the end', (
+      tester,
+    ) async {
+      TextScroll rich(String name) => TextScroll.rich(
+        TextSpan(
+          text: 'ABCDEFGHIJ',
+          children: [
+            TextSpan(text: name, style: const TextStyle(fontSize: 20)),
+          ],
+        ),
+        style: style,
+        velocity: velocity,
+        delayBefore: second,
+        fadedBorder: true,
+        fadedBorderPixels: 20,
+        fadeBorderVisibility: FadeBorderVisibility.whereHidden,
+        keepPositionOnTextChange: true,
+      );
+      await mount(tester, rich('KLMNO'));
+      final edges = await alphasAt(tester, [2, 99]);
+      expect(edges.first, 255);
+      expect(edges.last, lessThan(40));
+
+      await sample(tester, const Duration(milliseconds: 1500));
+      final before = offset(tester);
+      expect(before, greaterThan(30));
+      await mount(tester, rich('PQRST'));
+      await tester.pump(tick);
+      expect(offset(tester), closeTo(before + 5, 6));
+    });
+  });
+
   group('a font that loads late', () {
     Future<void> load(WidgetTester tester, String family, String file) =>
         tester.runAsync(() async {
@@ -1658,29 +2554,35 @@ void main() {
           ) async {
             const files = ['RobotoCondensed-Light.ttf', 'Roboto-Black.ttf'];
             final family = 'late $label ${mode.name} $selectable';
-            Future<double> reach() async =>
-                maxOf(await sample(tester, const Duration(seconds: 3)));
-
-            await load(tester, family, files[narrowFirst ? 0 : 1]);
+            await load(tester, '$family first', files[narrowFirst ? 0 : 1]);
+            const content = 'Now playing now';
+            final late = TextStyle(
+              fontFamily: family,
+              fontFamilyFallback: ['$family first'],
+              fontSize: 14,
+              letterSpacing: 0,
+            );
             await mount(
               tester,
               scroll(
-                content: 'Now playing now',
-                textStyle: TextStyle(
-                  fontFamily: family,
-                  fontWeight: narrowFirst ? FontWeight.w900 : FontWeight.w300,
-                  fontSize: 14,
-                  letterSpacing: 0,
-                ),
+                content: content,
+                textStyle: late,
                 mode: mode,
                 selectable: selectable,
               ),
             );
-            expect(await reach(), narrowFirst ? 0 : greaterThan(5));
-
-            await load(tester, family, files[narrowFirst ? 1 : 0]);
             await sample(tester, second);
-            expect(await reach(), narrowFirst ? greaterThan(5) : 0);
+            await load(tester, family, files[narrowFirst ? 1 : 0]);
+            await sample(tester, const Duration(seconds: 3));
+            final reach = maxOf(
+              await sample(tester, const Duration(seconds: 3)),
+            );
+
+            if (narrowFirst) {
+              expect(reach, greaterThan(5));
+            } else {
+              expect(reach, 0);
+            }
             expect(
               tester.getSize(find.byType(TextScroll)).height,
               lessThan(20),
@@ -1801,6 +2703,28 @@ void main() {
 
       expect(offsets.first, closeTo(100, 15));
       expect(maxOf(offsets), closeTo(210, 6));
+    });
+
+    testWidgets('keeps its place through a new text', (tester) async {
+      TextScroll keep(String content) => TextScroll(
+        content,
+        style: style,
+        velocity: velocity,
+        keepPositionOnTextChange: true,
+      );
+      await mountList(tester, keep(text));
+      await sample(tester, second);
+      list.jumpTo(3000);
+      await pass(tester, second);
+      row.value = keep('${text}UVW');
+      await pass(tester, second);
+      list.jumpTo(0);
+      await tester.pump();
+
+      expect(
+        (await sample(tester, const Duration(milliseconds: 100))).first,
+        closeTo(100, 15),
+      );
     });
 
     testWidgets('is back at the start once its rounds are taken away', (

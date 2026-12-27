@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 /// TextScroll widget automatically scrolls provided [text] according
 /// to custom settings, in order to achieve 'marquee' text effect.
@@ -42,7 +42,67 @@ class TextScroll extends StatefulWidget {
     this.fadedBorderWidth = 0.2,
     this.fadeBorderSide = FadeBorderSide.both,
     this.fadeBorderVisibility = FadeBorderVisibility.auto,
-  });
+    this.draggableWhenDone = false,
+    this.rampDuration,
+    this.fadedBorderPixels,
+    this.paused = false,
+    this.respectReducedMotion = false,
+    this.absorbScrollNotifications = false,
+    this.keepPositionOnTextChange = false,
+    this.singleLine = false,
+  }) : textSpan = null;
+
+  /// Scrolls a span tree, e.g. words in different styles or an inline icon.
+  ///
+  /// ### Example:
+  ///
+  /// ```dart
+  /// TextScroll.rich(
+  ///   TextSpan(
+  ///     text: 'Now playing: ',
+  ///     children: [
+  ///       TextSpan(
+  ///         text: 'Clair de Lune',
+  ///         style: TextStyle(fontWeight: FontWeight.bold),
+  ///       ),
+  ///     ],
+  ///   ),
+  /// )
+  /// ```
+  ///
+  /// A [WidgetSpan] is built more than once, so its child can't have a
+  /// [GlobalKey], and it is asked for its intrinsic size, which a
+  /// [LayoutBuilder] doesn't have.
+  const TextScroll.rich(
+    InlineSpan this.textSpan, {
+    super.key,
+    this.style,
+    this.textAlign,
+    this.textDirection = TextDirection.ltr,
+    this.numberOfReps,
+    this.delayBefore,
+    this.pauseBetween,
+    this.pauseOnBounce,
+    this.mode = TextScrollMode.endless,
+    this.velocity = const Velocity(pixelsPerSecond: Offset(80, 0)),
+    this.selectable = false,
+    this.intervalSpaces,
+    this.fadedBorder = false,
+    this.fadedBorderWidth = 0.2,
+    this.fadeBorderSide = FadeBorderSide.both,
+    this.fadeBorderVisibility = FadeBorderVisibility.auto,
+    this.draggableWhenDone = false,
+    this.rampDuration,
+    this.fadedBorderPixels,
+    this.paused = false,
+    this.respectReducedMotion = false,
+    this.absorbScrollNotifications = false,
+    this.keepPositionOnTextChange = false,
+  }) : text = '',
+       singleLine = false;
+
+  /// The span tree to scroll in place of [text], see [TextScroll.rich].
+  final InlineSpan? textSpan;
 
   /// The text string, that would be scrolled.
   /// In case text does fit into allocated space, it wouldn't be scrolled
@@ -92,7 +152,7 @@ class TextScroll extends StatefulWidget {
   /// TextScroll(
   ///   'Styled text',
   ///   style: TextStyle(
-  ///     color: Colors.red,
+  ///     color: Color(0xFFFF0000),
   ///   ),
   /// )
   /// ```
@@ -187,7 +247,9 @@ class TextScroll extends StatefulWidget {
   /// ```
   final Velocity velocity;
 
-  /// Allows users to select provided [text], copy it to clipboard etc.
+  /// Allows users to select provided [text] with a mouse or a long press, and
+  /// copy it with the keyboard. For the platform's own handles and copy menu on
+  /// touch screens, leave this off and put a `SelectionArea` around the widget.
   ///
   /// Default is `false`.
   ///
@@ -272,11 +334,140 @@ class TextScroll extends StatefulWidget {
   ///  ```
   final FadeBorderVisibility fadeBorderVisibility;
 
+  /// Lets the user drag the text once [numberOfReps] rounds are done. A drag on
+  /// [selectable] text may select instead.
+  /// The text is then shown once, and stays where the user leaves it. Under
+  /// [respectReducedMotion] it can be dragged at once.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   numberOfReps: 2,
+  ///   draggableWhenDone: true,
+  /// )
+  /// ```
+  final bool draggableWhenDone;
+
+  /// Time to reach full [velocity] from a standstill, and to slow down to one.
+  ///
+  /// In [TextScrollMode.endless] the text stands still before the first round,
+  /// after the last one, and at every [pauseBetween]. In
+  /// [TextScrollMode.bouncing] it also does at both ends.
+  ///
+  /// Default is `null`, full speed at once.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   rampDuration: Duration(milliseconds: 800),
+  /// )
+  /// ```
+  final Duration? rampDuration;
+
+  /// Width of the faded border in logical pixels. Replaces [fadedBorderWidth].
+  ///
+  /// Default is `null`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   fadedBorder: true,
+  ///   fadedBorderPixels: 24,
+  /// )
+  /// ```
+  final double? fadedBorderPixels;
+
+  /// Lets the text go on from where it is when only [text] changes, instead of
+  /// restarting from the start. For text with a changing value, like a countdown.
+  /// A text whose width changes in every frame stands still meanwhile.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'The stream starts in $secondsLeft seconds, stay with us. ',
+  ///   keepPositionOnTextChange: true,
+  /// )
+  /// ```
+  final bool keepPositionOnTextChange;
+
+  /// Shows every line break in [text] as a space, so the text scrolls as one line.
+  /// The spans of [TextScroll.rich] are left alone.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'First line\nSecond line',
+  ///   singleLine: true,
+  /// )
+  /// ```
+  final bool singleLine;
+
+  /// Keeps the scroll notifications of the moving text from the widgets around it,
+  /// e.g. from a list that loads more items when it hears one near its end.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   absorbScrollNotifications: true,
+  /// )
+  /// ```
+  final bool absorbScrollNotifications;
+
+  /// Holds the text where it is. Set back to `false`, it goes on from there.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   paused: _paused,
+  /// )
+  /// ```
+  final bool paused;
+
+  /// Doesn't scroll while the system asks for less motion. The text is then shown
+  /// once, at its start.
+  ///
+  /// Default is `false`.
+  ///
+  /// Example:
+  ///
+  /// ```dart
+  /// TextScroll(
+  ///   'This is the sample text for Flutter TextScroll widget. ',
+  ///   respectReducedMotion: true,
+  /// )
+  /// ```
+  final bool respectReducedMotion;
+
   @override
   State<TextScroll> createState() => _TextScrollState();
 }
 
-class _TextScrollState extends State<TextScroll> {
+class _TextScrollState extends State<TextScroll> with WidgetsBindingObserver {
+  static const _black = Color(0xFF000000);
+  static const _clear = Color(0x00000000);
+
   final _contentKey = GlobalKey();
   final _boxKey = GlobalKey();
   final _available = ValueNotifier(const BoxConstraints());
@@ -291,6 +482,7 @@ class _TextScrollState extends State<TextScroll> {
   bool? _overflowed;
   bool _started = false;
   bool _held = false;
+  bool _still = false;
   bool _running = false;
   bool _returning = false;
   bool _rewind = false;
@@ -300,31 +492,67 @@ class _TextScrollState extends State<TextScroll> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool held = !TickerMode.valuesOf(context).enabled;
-    if (held == _held) return;
+    _updateHold();
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    _updateHold();
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _updateHold() {
+    final bool held = !TickerMode.valuesOf(context).enabled || widget.paused;
+    final bool still =
+        widget.respectReducedMotion &&
+        (MediaQuery.disableAnimationsOf(context) ||
+            View.of(
+              context,
+            ).platformDispatcher.accessibilityFeatures.reduceMotion);
+    if (held == _held && still == _still) return;
+    if (still != _still) _reset();
     _held = held;
+    _still = still;
     _resumeAfterLayout();
   }
 
   @override
   void didUpdateWidget(covariant TextScroll oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _updateHold();
     final Paint paint = Paint();
     TextStyle layoutOf(TextStyle? style) => (style ?? const TextStyle())
         .copyWith(foreground: paint, background: paint);
-    if (widget.text != oldWidget.text ||
+    final bool textChanged =
+        widget.text != oldWidget.text ||
+        widget.textSpan?.toPlainText() != oldWidget.textSpan?.toPlainText();
+    if (textChanged && !widget.keepPositionOnTextChange ||
+        widget.singleLine != oldWidget.singleLine ||
         widget.mode != oldWidget.mode ||
         widget.velocity != oldWidget.velocity ||
         widget.intervalSpaces != oldWidget.intervalSpaces ||
         layoutOf(widget.style).compareTo(layoutOf(oldWidget.style)) ==
             RenderComparison.layout) {
       _reset();
+      _resumeAfterLayout();
+      return;
+    }
+    if (textChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goOnWithNewText());
+    }
+    if (widget.draggableWhenDone &&
+        !_running &&
+        _hasRoundsLeft &&
+        oldWidget.numberOfReps != null &&
+        _counter >= oldWidget.numberOfReps!) {
+      _rewind = true;
       _resumeAfterLayout();
     } else if (widget.numberOfReps != oldWidget.numberOfReps) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -336,6 +564,7 @@ class _TextScrollState extends State<TextScroll> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pause?.cancel();
     _scrollController.dispose();
     _available.dispose();
@@ -358,35 +587,60 @@ class _TextScrollState extends State<TextScroll> {
     );
 
     final bool loops =
+        !_still &&
         widget.mode == TextScrollMode.endless &&
         widget.velocity.pixelsPerSecond.dx > 0 &&
         (_hasRoundsLeft || _running);
-    final Widget content = Directionality(
-      key: _contentKey,
-      textDirection: widget.textDirection,
-      child: _AvailableSpace(
-        available: _available,
-        child: NotificationListener<ScrollMetricsNotification>(
-          onNotification: _onMetricsChanged,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            physics: const _TextScrollPhysics(),
-            scrollDirection: Axis.horizontal,
-            child: _TextBox(
-              key: _boxKey,
-              available: _available,
-              loops: loops,
-              onPaint: _onPaint,
-              text: _buildText(widget.text),
-              loop: SelectionContainer.disabled(
-                child: LayoutBuilder(
-                  builder: (_, constraints) => constraints.maxWidth > 0
-                      ? _buildText(
-                          widget.text +
-                              '\u{00A0}' * (widget.intervalSpaces ?? 1) +
-                              widget.text,
-                        )
-                      : const SizedBox.shrink(),
+    final Widget content = NotificationListener<Notification>(
+      onNotification: (notification) =>
+          widget.absorbScrollNotifications &&
+          (notification is ScrollNotification ||
+              notification is ScrollMetricsNotification),
+      child: Directionality(
+        key: _contentKey,
+        textDirection: widget.textDirection,
+        child: _AvailableSpace(
+          available: _available,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetricsChanged,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                scrollbars: false,
+                dragDevices: widget.selectable
+                    ? null
+                    : PointerDeviceKind.values.toSet(),
+              ),
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                physics: _done && widget.draggableWhenDone
+                    ? null
+                    : const _TextScrollPhysics(),
+                scrollDirection: Axis.horizontal,
+                child: _TextBox(
+                  key: _boxKey,
+                  available: _available,
+                  loops: loops,
+                  onPaint: _onPaint,
+                  text: _buildText(_span),
+                  loop: SelectionContainer.disabled(
+                    child: LayoutBuilder(
+                      builder: (_, constraints) => constraints.maxWidth > 0
+                          ? _buildText(
+                              TextSpan(
+                                children: [
+                                  _span,
+                                  TextSpan(
+                                    text:
+                                        '\u{00A0}' *
+                                        (widget.intervalSpaces ?? 1),
+                                  ),
+                                  _span,
+                                ],
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -400,47 +654,108 @@ class _TextScrollState extends State<TextScroll> {
         (widget.fadeBorderVisibility == FadeBorderVisibility.always ||
             _overflowed != false);
     if (!fades) return content;
-    return ShaderMask(
-      blendMode: BlendMode.dstOut,
-      shaderCallback: (rect) => _fade.createShader(rect),
+    return ListenableBuilder(
+      listenable: _scrollController,
+      builder: (_, child) => ShaderMask(
+        blendMode: BlendMode.dstOut,
+        shaderCallback: (rect) => _fade(rect.width).createShader(rect),
+        child: child,
+      ),
       child: content,
     );
   }
 
-  Widget _buildText(String text) => widget.selectable
-      ? SelectableText(text, style: widget.style, textAlign: widget.textAlign)
-      : Text(text, style: widget.style, textAlign: widget.textAlign);
+  InlineSpan get _span => widget.textSpan ?? TextSpan(text: _text);
 
-  LinearGradient get _fade {
-    final bool visible =
-        widget.fadeBorderVisibility == FadeBorderVisibility.always ||
-        _box.overflows;
-    final bool left = visible && widget.fadeBorderSide != FadeBorderSide.right;
-    final bool right = visible && widget.fadeBorderSide != FadeBorderSide.left;
-    final double width = left && right
-        ? min(widget.fadedBorderWidth!, 0.5)
-        : widget.fadedBorderWidth!;
+  Widget _buildText(InlineSpan content) {
+    final Widget text = Text.rich(
+      content,
+      style: widget.style,
+      textAlign: widget.textAlign,
+    );
+    if (!widget.selectable) return text;
+    return SelectableRegion(
+      selectionControls: emptyTextSelectionControls,
+      child: text,
+    );
+  }
+
+  LinearGradient _fade(double boxWidth) {
+    final bool left = widget.fadeBorderSide != FadeBorderSide.right;
+    final bool right = widget.fadeBorderSide != FadeBorderSide.left;
+    final double? extent = widget.fadedBorderPixels;
+    final double width = min(
+      extent == null ? widget.fadedBorderWidth! : extent / boxWidth,
+      left && right ? 0.5 : 1,
+    );
+    final (double start, double end) = _fadeStrengths(width * boxWidth);
+    final bool ltr = widget.textDirection == TextDirection.ltr;
+    Color shade(double strength) => _black.withValues(alpha: strength);
     return LinearGradient(
       colors: [
-        left ? Colors.black : Colors.transparent,
-        Colors.transparent,
-        Colors.transparent,
-        right ? Colors.black : Colors.transparent,
+        left ? shade(ltr ? start : end) : _clear,
+        _clear,
+        _clear,
+        right ? shade(ltr ? end : start) : _clear,
       ],
       stops: [0, left ? width : 0, right ? 1 - width : 1, 1],
+    );
+  }
+
+  /// How strongly the edges at the start and at the end of the text fade, 0 to 1.
+  (double, double) _fadeStrengths(double extent) {
+    if (widget.fadeBorderVisibility == FadeBorderVisibility.always) {
+      return (1, 1);
+    }
+    if (!_box.overflows) return (0, 0);
+    if (widget.fadeBorderVisibility == FadeBorderVisibility.auto) return (1, 1);
+
+    double strength(double hidden) => (hidden / extent).clamp(0, 1);
+    final double untilHome = _box.roundExtent > 0
+        ? _box.roundExtent - _position.pixels
+        : double.infinity;
+    return (
+      strength(min(_position.extentBefore, untilHome)),
+      strength(_position.extentAfter),
+    );
+  }
+
+  /// Keeps the place in the round. A jump stops the scroll under way, which then
+  /// goes on to the new end.
+  void _goOnWithNewText() {
+    if (!mounted ||
+        _overflowed != true ||
+        !_box.overflows ||
+        !_differ(_box.textWidth, _textWidth!)) {
+      return;
+    }
+    _textWidth = _box.textWidth;
+    final double round = _roundExtent = _box.roundExtent;
+    final double pixels = _position.pixels;
+    if (!_running && pixels <= _position.maxScrollExtent) return;
+    _scrollController.jumpTo(
+      round > 0 && pixels > round ? pixels % round : pixels,
     );
   }
 
   Future<void> _run() async {
     if (!mounted || _held || _running || !_isSeen || !_canScroll) return;
     _running = true;
+    bool atRest = true;
     _roundExtent = _box.roundExtent;
     final int generation = _generation;
     do {
       await _waitOut();
       if (_isStale(generation)) return;
       _started = true;
-      await _scrollTo(_target, generation);
+      final bool stops =
+          widget.mode == TextScrollMode.bouncing || widget.pauseBetween != null;
+      await _scrollTo(
+        _target,
+        generation,
+        speedUp: stops || atRest,
+        slowDown: stops || _counter + 1 == widget.numberOfReps,
+      );
       if (_isStale(generation)) return;
       if (widget.mode == TextScrollMode.bouncing && !_returning) {
         _returning = true;
@@ -450,6 +765,7 @@ class _TextScrollState extends State<TextScroll> {
       _scrollController.jumpTo(_position.minScrollExtent);
       _returning = false;
       _counter++;
+      atRest = false;
       if (_hasRoundsLeft) _rest = widget.pauseBetween ?? Duration.zero;
     } while (_returning || _canScroll);
     setState(() => _running = false);
@@ -463,20 +779,36 @@ class _TextScrollState extends State<TextScroll> {
   /// Scrolls until [target] is reached, also when it moves or when something
   /// else stops the scroll on the way. Takes a frame at least, so that no loop
   /// around it can freeze the app.
-  Future<void> _scrollTo(double Function() target, int generation) async {
+  Future<void> _scrollTo(
+    double Function() target,
+    int generation, {
+    bool speedUp = true,
+    bool slowDown = true,
+  }) async {
     do {
       final Duration frame = _now;
       final double distance = (target() - _position.pixels).abs();
       if (distance > _tolerance) {
+        final Duration cruise = Duration(
+          milliseconds: (distance * 1000 / widget.velocity.pixelsPerSecond.dx)
+              .clamp(1, const Duration(days: 365).inMilliseconds)
+              .round(),
+        );
+        final Duration ramp = widget.rampDuration ?? Duration.zero;
+        final int ramps = (speedUp ? 1 : 0) + (slowDown ? 1 : 0);
+        final Duration ramping = ramp * ramps;
+        final Duration duration = ramping > cruise * 2
+            ? cruise * 2
+            : cruise + ramping * 0.5;
+        final double share = ramps == 0
+            ? 0
+            : min(ramp.inMicroseconds / duration.inMicroseconds, 1 / ramps);
         await _scrollController.animateTo(
           target(),
-          duration: Duration(
-            milliseconds: (distance * 1000 / widget.velocity.pixelsPerSecond.dx)
-                .clamp(1, const Duration(days: 365).inMilliseconds)
-                .round(),
-          ),
-          curve: Curves.linear,
+          duration: duration,
+          curve: _RampCurve(speedUp ? share : 0, slowDown ? share : 0),
         );
+        speedUp = false;
       }
       if (_isStale(generation)) return;
       if (frame == _now) {
@@ -555,6 +887,7 @@ class _TextScrollState extends State<TextScroll> {
       });
 
   void _resume() {
+    final bool stays = _done && widget.draggableWhenDone;
     _generation++;
     if (_pause?.isActive ?? false) {
       _pause!.cancel();
@@ -565,7 +898,9 @@ class _TextScrollState extends State<TextScroll> {
       return;
     }
     _scrollController.jumpTo(
-      _rewind || !_canScroll ? _position.minScrollExtent : _position.pixels,
+      _rewind || !_canScroll && !stays
+          ? _position.minScrollExtent
+          : _position.pixels,
     );
     _rewind = false;
     _textWidth = _box.textWidth;
@@ -573,12 +908,19 @@ class _TextScrollState extends State<TextScroll> {
     _run();
   }
 
+  bool get _done => _still || !_hasRoundsLeft && !_running;
+
+  String get _text => widget.singleLine
+      ? widget.text.trim().replaceAll(RegExp(r'\s*[\r\n\u2028\u2029]\s*'), ' ')
+      : widget.text;
+
   bool get _hasRoundsLeft {
     final int? maxReps = widget.numberOfReps;
     return maxReps == null || _counter < maxReps;
   }
 
   bool get _canScroll =>
+      !_still &&
       _hasRoundsLeft &&
       _box.overflows &&
       widget.velocity.pixelsPerSecond.dx > 0 &&
@@ -599,6 +941,23 @@ class _TextScrollState extends State<TextScroll> {
 
   _RenderTextBox get _box =>
       _boxKey.currentContext!.findRenderObject()! as _RenderTextBox;
+}
+
+/// Gains speed evenly over the first [up] of the time, keeps it, and loses it
+/// evenly over the last [down] of the time.
+class _RampCurve extends Curve {
+  const _RampCurve(this.up, this.down);
+
+  final double up;
+  final double down;
+
+  @override
+  double transformInternal(double t) {
+    final double speed = 1 / (1 - up / 2 - down / 2);
+    if (t < up) return speed * t * t / (2 * up);
+    if (t > 1 - down) return 1 - speed * (1 - t) * (1 - t) / (2 * down);
+    return speed * (t - up / 2);
+  }
 }
 
 /// The hidden width, in logical pixels, that is not worth scrolling for.
@@ -817,4 +1176,6 @@ enum FadeBorderSide { left, right, both }
 ///
 /// [always] - always show the border, independent of the text length
 /// [auto] - show the border only when the text is wider than the widget
-enum FadeBorderVisibility { always, auto }
+/// [whereHidden] - show the border only on an edge that hides text, so the first
+/// and last letters are clear when the text rests there
+enum FadeBorderVisibility { always, auto, whereHidden }
