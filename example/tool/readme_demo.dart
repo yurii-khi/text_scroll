@@ -44,17 +44,22 @@ class _PreviewFrame extends StatelessWidget {
 }
 
 class _PreviewRow extends StatelessWidget {
-  const _PreviewRow({required this.label, required this.child});
+  const _PreviewRow({
+    required this.label,
+    required this.child,
+    this.labelWidth = 128,
+  });
 
   final String label;
   final Widget child;
+  final double labelWidth;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
         SizedBox(
-          width: 128,
+          width: labelWidth,
           child: Text(
             label,
             style: const TextStyle(
@@ -154,6 +159,7 @@ class OptionsDemoApp extends StatelessWidget {
       rows: [
         _PreviewRow(
           label: 'fade: auto',
+          labelWidth: 162,
           child: TextScroll(
             compareText,
             mode: TextScrollMode.bouncing,
@@ -168,6 +174,7 @@ class OptionsDemoApp extends StatelessWidget {
         ),
         _PreviewRow(
           label: 'fade: whereHidden',
+          labelWidth: 162,
           child: TextScroll(
             compareText,
             mode: TextScrollMode.bouncing,
@@ -180,7 +187,11 @@ class OptionsDemoApp extends StatelessWidget {
             fadeBorderVisibility: FadeBorderVisibility.whereHidden,
           ),
         ),
-        _PreviewRow(label: 'keepPosition', child: _CountdownRow()),
+        _PreviewRow(
+          label: 'keepPositionOnTextChange',
+          labelWidth: 162,
+          child: _CountdownRow(),
+        ),
       ],
     );
   }
